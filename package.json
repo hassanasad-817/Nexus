@@ -1,0 +1,15 @@
+{
+  "name": "nexus",
+  "private": true,
+  "scripts": {
+    "mobile": "pnpm --filter mobile dev",
+    "backend": "pnpm --filter backend dev",
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm -r run typecheck"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=8.0.0"
+  },
+  "packageManager": "pnpm@9.14.2"
+}

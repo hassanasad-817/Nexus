@@ -1,0 +1,5 @@
+-- Add profile columns to users for auth/register
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS timezone TEXT NOT NULL DEFAULT 'UTC',
+  ADD COLUMN IF NOT EXISTS locale TEXT NOT NULL DEFAULT 'en';
