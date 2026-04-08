@@ -4,6 +4,7 @@ import compression from "compression";
 import rateLimit from "express-rate-limit";
 import type { Request, Response, NextFunction } from "express";
 import { connectAll, pg } from "./config/db.js";
+import { getEnv } from "./config/env.js";
 import { authRouter } from "./auth/auth.controller.js";
 import { agentRouter } from "./agent/agent.controller.js";
 import { ingestRouter } from "./ingest/ingest.controller.js";
@@ -38,6 +39,37 @@ app.get("/health/ready", async (_req, res) => {
 
 app.use(helmet());
 app.use(compression());
+
+// CORS configuration: allow only specific origins from env var
+const env = getEnv();
+const isDevelopment = env.NODE_ENV === "development";
+const defaultOrigins = isDevelopment
+  ? "http://localhost:3000,http://localhost:8081"
+  : ""; // Empty in production; must be explicitly set via env var
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || defaultOrigins)
+  .split(",")
+  .map((o) => o.trim())
+  .filter((o) => o.length > 0);
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin ?? "";
+  const isOriginAllowed =
+    allowedOrigins.includes(origin) ||
+    (isDevelopment && allowedOrigins.includes("*"));
+
+  if (isOriginAllowed) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+  }
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
+  res.setHeader("Access-Control-Allow-Credentials", "true");
+
+  if (req.method === "OPTIONS") {
+    res.status(204).send("");
+  } else {
+    next();
+  }
+});
 
 // Use JSON body parser for all routes except the gzipped ingest endpoint
 app.use((req, res, next) => {
