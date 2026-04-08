@@ -150,7 +150,7 @@ function HeatmapGridInner({ dailyStats, label }: Props) {
           >
             {columnHeaders.map((lbl, i) => (
               <Text
-                key={i}
+                key={`month-label-${i}`}
                 style={{
                   width: 14,
                   fontSize: 9,
