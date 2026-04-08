@@ -283,6 +283,16 @@ router.post(
     next();
   },
   async (req: Request, res: Response) => {
+  // SECURITY: Verify req.userId is set by requireAuth middleware.
+  // This must never be null/undefined at this point.
+  if (!req.userId) {
+    res.status(401).json({
+      error: "Unauthorized — missing user context",
+      code: "MISSING_USER_ID",
+    });
+    return;
+  }
+
   const parsed = batchSchema.safeParse(req.body);
   if (!parsed.success) {
     const fields: Record<string, string> = {};
@@ -302,7 +312,8 @@ router.post(
 
   // SECURITY: Override user_id in every record with the authenticated user's ID.
   // Never trust client-supplied user_id — it must come from the JWT.
-  const userId = req.userId!;
+  // This ensures data cannot be inserted for other users.
+  const userId = req.userId;
   for (const rec of records) {
     (rec.payload as any).user_id = userId;
   }
