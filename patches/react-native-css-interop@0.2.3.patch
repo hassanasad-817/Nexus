@@ -1,0 +1,14 @@
+diff --git a/babel.js b/babel.js
+--- a/babel.js
++++ b/babel.js
+@@ -7,10 +7,8 @@ module.exports = function () {
+         {
+           runtime: "automatic",
+           importSource: "react-native-css-interop",
+         },
+       ],
+-      // Use this plugin in reanimated 4 and later
+-      "react-native-worklets/plugin",
+     ],
+   };
+ };

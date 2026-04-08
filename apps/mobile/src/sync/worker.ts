@@ -1,5 +1,6 @@
 import axios from "axios";
 import { gzip } from "pako";
+import { env } from "@/config/env";
 import { getPendingRecords, markFailed, markSynced, _getStorageInstance } from "./queue";
 
 const BATCH_SIZE = 50;
@@ -9,7 +10,7 @@ const RETRY_DELAYS_MS = [30_000, 120_000, 480_000, 1_920_000];
 let running = false;
 let retryTimeout: ReturnType<typeof setTimeout> | null = null;
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
+const API_BASE = env.apiUrl;
 
 export async function triggerSync(): Promise<void> {
   if (running) return;

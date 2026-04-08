@@ -97,6 +97,12 @@ export async function delete_automation(input: any, userId: string): Promise<Too
 export async function send_notification_now(input: any, userId: string): Promise<ToolResult> {
   const { title, body, category } = input ?? {};
   if (!title || !body || !category) return { error: "title, body, and category are required" };
+  
+  const VALID_TYPES = ['briefing', 'automation', 'suggestion', 'alert', 'urgent'];
+  if (!VALID_TYPES.includes(category)) {
+    return { error: `Invalid category. Must be one of: ${VALID_TYPES.join(', ')}` };
+  }
+
   await pg.query(
     `
     INSERT INTO notification_log (user_id, type, title, body, created_at)
@@ -113,22 +119,144 @@ export async function query_health(input: any, userId: string): Promise<ToolResu
   const days = Number.isInteger(input?.days) ? input.days : 7;
   if (!metric) return { error: "metric is required" };
 
+  const cutoffDate = new Date();
+  cutoffDate.setDate(cutoffDate.getDate() - days);
+  const cutoff = cutoffDate.toISOString().split("T")[0];
+
   if (metric === "screen_time") {
     const res = await pg.query(
       `
-      SELECT stat_date AS day, total_screen_minutes
+      SELECT stat_date AS day, total_minutes AS total_screen_minutes
       FROM screen_time_daily
-      WHERE user_id = $1 AND stat_date >= CURRENT_DATE - $2::int
-      ORDER BY day ASC
+      WHERE user_id = $1 AND stat_date >= $2::date
+      ORDER BY stat_date DESC
       `,
-      [userId, days],
+      [userId, cutoff],
     );
     const daily = res.rows;
-    const avg = daily.length ? daily.reduce((s, r) => s + Number(r.total_screen_minutes ?? 0), 0) / daily.length : 0;
-    return { success: true, metric, days, average_minutes: avg, daily };
+    const avg = daily.length
+      ? daily.reduce(
+          (s: number, r: { total_screen_minutes?: unknown }) =>
+            s + Number(r.total_screen_minutes ?? 0),
+          0,
+        ) / daily.length
+      : 0;
+    return { success: true, metric, days, average_minutes: Math.round(avg), daily };
   }
 
-  return { error: `Unsupported health metric: ${metric}` };
+  if (metric === "sleep") {
+    const res = await pg.query(
+      `
+      SELECT stat_date,
+             (stats->>'sleep_minutes')::int AS sleep_minutes,
+             ROUND(((stats->>'sleep_minutes')::numeric) / 60, 1) AS sleep_hours
+      FROM user_daily_stats
+      WHERE user_id = $1 AND stat_date >= $2::date
+      ORDER BY stat_date DESC
+      `,
+      [userId, cutoff],
+    );
+    const daily = res.rows;
+    const avg = daily.length
+      ? daily.reduce((s: number, r: any) => s + (r.sleep_minutes || 0), 0) / daily.length
+      : 0;
+    return {
+      success: true,
+      metric: "sleep",
+      days,
+      avg_hours: Math.round((avg / 60) * 10) / 10,
+      daily,
+    };
+  }
+
+  if (metric === "steps") {
+    const res = await pg.query(
+      `
+      SELECT stat_date,
+             (stats->>'step_count')::int AS step_count
+      FROM user_daily_stats
+      WHERE user_id = $1 AND stat_date >= $2::date
+      ORDER BY stat_date DESC
+      `,
+      [userId, cutoff],
+    );
+    const daily = res.rows;
+    const avg = daily.length
+      ? daily.reduce((s: number, r: any) => s + (r.step_count || 0), 0) / daily.length
+      : 0;
+    return { success: true, metric: "steps", days, avg_steps: Math.round(avg), daily };
+  }
+
+  if (metric === "workout") {
+    const res = await pg.query(
+      `
+      SELECT stat_date,
+             (stats->>'workout_minutes')::int AS workout_minutes
+      FROM user_daily_stats
+      WHERE user_id = $1 AND stat_date >= $2::date
+      ORDER BY stat_date DESC
+      `,
+      [userId, cutoff],
+    );
+    const daily = res.rows;
+    const avg = daily.length
+      ? daily.reduce((s: number, r: any) => s + (r.workout_minutes || 0), 0) / daily.length
+      : 0;
+    return {
+      success: true,
+      metric: "workout",
+      days,
+      avg_minutes: Math.round(avg),
+      daily,
+    };
+  }
+
+  if (metric === "deep_work") {
+    const res = await pg.query(
+      `
+      SELECT stat_date,
+             (stats->>'deep_work_minutes')::int AS deep_work_minutes
+      FROM user_daily_stats
+      WHERE user_id = $1 AND stat_date >= $2::date
+      ORDER BY stat_date DESC
+      `,
+      [userId, cutoff],
+    );
+    const daily = res.rows;
+    const avg = daily.length
+      ? daily.reduce((s: number, r: any) => s + (r.deep_work_minutes || 0), 0) / daily.length
+      : 0;
+    return {
+      success: true,
+      metric: "deep_work",
+      days,
+      avg_minutes: Math.round(avg),
+      avg_hours: Math.round((avg / 60) * 10) / 10,
+      daily,
+    };
+  }
+
+  if (metric === "activity" || metric === "all") {
+    const res = await pg.query(
+      `
+      SELECT stat_date,
+             (stats->>'sleep_minutes')::int        AS sleep_minutes,
+             (stats->>'step_count')::int            AS step_count,
+             (stats->>'workout_minutes')::int       AS workout_minutes,
+             (stats->>'deep_work_minutes')::int     AS deep_work_minutes,
+             (stats->>'screen_time_minutes')::int   AS screen_time_minutes
+      FROM user_daily_stats
+      WHERE user_id = $1 AND stat_date >= $2::date
+      ORDER BY stat_date DESC
+      `,
+      [userId, cutoff],
+    );
+    return { success: true, metric: "all", days, daily: res.rows };
+  }
+
+  return {
+    error: `Unknown metric: ${metric}. Use: sleep, steps, workout, deep_work, screen_time, activity, all`,
+  };
 }
 
 export async function query_finance(input: any, userId: string): Promise<ToolResult> {

@@ -1,0 +1,5 @@
+# Generated native folders — do not commit, EAS regenerates these
+android/
+ios/
+.expo/
+

@@ -3,7 +3,8 @@ import express from "express";
 import zlib from "zlib";
 import { z } from "zod";
 import { pg } from "../config/db.js";
-import type { SyncRecordType } from "@nexus/shared-types";
+import { requireAuth } from "../middleware/auth.js";
+import type { SyncRecordType } from "@/types";
 
 const router = Router();
 
@@ -154,6 +155,24 @@ async function handleDeviceTelemetry(rec: BatchRecord) {
     p.screen_on_minutes ?? 0,
   );
 
+  /** Optional same-day step total from Health Connect / HealthKit sync (sets field, does not add). */
+  if (
+    typeof p.step_count === "number" &&
+    Number.isFinite(p.step_count) &&
+    p.step_count >= 0
+  ) {
+    await pg.query(
+      `
+      INSERT INTO user_daily_stats (user_id, stat_date, stats)
+      VALUES ($1, $2, jsonb_build_object('step_count', to_jsonb($3::numeric)))
+      ON CONFLICT (user_id, stat_date) DO UPDATE
+      SET stats = user_daily_stats.stats || jsonb_build_object('step_count', to_jsonb($3::numeric)),
+          updated_at = NOW()
+      `,
+      [p.user_id, statDate, p.step_count],
+    );
+  }
+
   return { status: "inserted" as const };
 }
 
@@ -162,13 +181,13 @@ async function handleSpendingRecord(rec: BatchRecord) {
   const result = await pg.query(
     `
     INSERT INTO spending_records (
-      id, user_id, amount_cents, category, merchant, recorded_at
+      id, user_id, amount_cents, category, merchant, recorded_at, is_recurring
     )
-    VALUES ($1, $2, $3, $4, $5, $6)
+    VALUES ($1, $2, $3, $4, $5, $6, $7)
     ON CONFLICT (id) DO NOTHING
     RETURNING id, (xmax = 0) AS was_inserted
     `,
-    [rec.id, p.user_id, p.amount_cents, p.category, p.merchant, p.recorded_at],
+    [rec.id, p.user_id, p.amount_cents, p.category, p.merchant, p.recorded_at, p.is_recurring ?? false],
   );
 
   const row = result.rows[0];
@@ -241,6 +260,7 @@ async function handleIosScreenEvent(rec: BatchRecord) {
 
 router.post(
   "/ingest/batch",
+  requireAuth,
   // Accept gzipped binary payloads from the mobile client
   express.raw({ type: "*/*", limit: "5mb" }),
   (req: Request, res: Response, next) => {
@@ -280,6 +300,13 @@ router.post(
 
   const records = parsed.data.records;
 
+  // SECURITY: Override user_id in every record with the authenticated user's ID.
+  // Never trust client-supplied user_id — it must come from the JWT.
+  const userId = req.userId!;
+  for (const rec of records) {
+    (rec.payload as any).user_id = userId;
+  }
+
   let processed = 0;
   let inserted = 0;
   let duplicate = 0;
@@ -290,7 +317,7 @@ router.post(
     processed += 1;
     try {
       let r:
-        | { status: "inserted" | "duplicate" }
+        | { status: "inserted" | "duplicate" | "failed" }
         | undefined;
 
       switch (rec.type) {
@@ -317,15 +344,13 @@ router.post(
           }
       }
 
-      if (!r) {
-        r = { status: "failed" as const } as any;
-      }
+      const result = r ?? { status: "failed" as const };
 
-      if (r.status === "inserted") inserted += 1;
-      else if (r.status === "duplicate") duplicate += 1;
+      if (result.status === "inserted") inserted += 1;
+      else if (result.status === "duplicate") duplicate += 1;
       else failed += 1;
 
-      results.push({ id: rec.id, status: r.status });
+      results.push({ id: rec.id, status: result.status });
     } catch {
       failed += 1;
       results.push({ id: rec.id, status: "failed" });

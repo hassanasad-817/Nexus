@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import axios from "axios";
-import { MMKV } from "react-native-mmkv";
+import { getMMKVStorage } from "@/utils/mmkv";
+import { env } from "@/config/env";
 
-const storage = new MMKV();
+const storage = getMMKVStorage();
 
 const ACCESS_KEY = "auth:access_token";
 const REFRESH_KEY = "auth:refresh_token";
@@ -15,6 +16,20 @@ export interface AuthUser {
   locale: string;
   subscription_tier: string;
   active_domain: string;
+  /** When the API sends multiple domains; otherwise derived from `active_domain`. */
+  active_domains?: string[];
+}
+
+const USER_ID_STORAGE_KEY = "auth:user_id";
+
+function withActiveDomains(user: AuthUser): AuthUser {
+  const active_domains =
+    user.active_domains?.length && user.active_domains.length > 0
+      ? user.active_domains
+      : user.active_domain
+        ? [user.active_domain]
+        : [];
+  return { ...user, active_domains };
 }
 
 interface AuthState {
@@ -32,7 +47,25 @@ interface AuthState {
   loadFromStorage: () => Promise<void>;
 }
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
+const API_BASE = env.apiUrl;
+
+function formatAuthError(e: unknown, fallback: string): string {
+  const err = e as {
+    response?: { data?: { error?: string; fields?: Record<string, string> } };
+    code?: string;
+    message?: string;
+  };
+  const data = err?.response?.data;
+  if (data?.fields && typeof data.fields === "object") {
+    const parts = Object.entries(data.fields).map(([k, v]) => `${k}: ${v}`);
+    if (parts.length) return `${data.error ?? "Validation failed"} — ${parts.join("; ")}`;
+  }
+  if (data?.error) return data.error;
+  if (err?.code === "ERR_NETWORK" || err?.message === "Network Error") {
+    return "Cannot reach API. Use your PC LAN IP in app.json → expo.extra.EXPO_PUBLIC_API_URL (not localhost on a phone).";
+  }
+  return err?.message ?? fallback;
+}
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
@@ -44,13 +77,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   async login(email, password) {
     try {
-      set({ isLoading: true, error: null });
+      // Do not toggle global isLoading — root _layout uses it as app bootstrap only.
+      set({ error: null });
       const res = await axios.post(`${API_BASE}/auth/login`, { email, password });
       const { accessToken, refreshToken, user } = res.data.data;
+      const normalized = withActiveDomains(user as AuthUser);
       storage.set(ACCESS_KEY, accessToken);
       storage.set(REFRESH_KEY, refreshToken);
+      storage.set(USER_ID_STORAGE_KEY, normalized.id);
       set({
-        user,
+        user: normalized,
         accessToken,
         refreshToken,
         isAuthenticated: true,
@@ -58,10 +94,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         error: null,
       });
       return true;
-    } catch (e: any) {
+    } catch (e: unknown) {
       set({
-        error: e?.response?.data?.error ?? "Failed to sign in",
-        isLoading: false,
+        error: formatAuthError(e, "Failed to sign in"),
         isAuthenticated: false,
       });
       return false;
@@ -70,7 +105,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   async register(name, email, password) {
     try {
-      set({ isLoading: true, error: null });
+      set({ error: null });
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
       const locale = "en";
       const res = await axios.post(`${API_BASE}/auth/register`, {
@@ -81,10 +116,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         locale,
       });
       const { accessToken, refreshToken, user } = res.data.data;
+      const normalized = withActiveDomains(user as AuthUser);
       storage.set(ACCESS_KEY, accessToken);
       storage.set(REFRESH_KEY, refreshToken);
+      storage.set(USER_ID_STORAGE_KEY, normalized.id);
       set({
-        user,
+        user: normalized,
         accessToken,
         refreshToken,
         isAuthenticated: true,
@@ -92,10 +129,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         error: null,
       });
       return true;
-    } catch (e: any) {
+    } catch (e: unknown) {
       set({
-        error: e?.response?.data?.error ?? "Failed to register",
-        isLoading: false,
+        error: formatAuthError(e, "Failed to register"),
         isAuthenticated: false,
       });
       return false;
@@ -105,6 +141,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   async logout() {
     storage.delete(ACCESS_KEY);
     storage.delete(REFRESH_KEY);
+    storage.delete(USER_ID_STORAGE_KEY);
     set({
       user: null,
       accessToken: null,
@@ -120,10 +157,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const res = await axios.post(`${API_BASE}/auth/refresh`, { refreshToken });
       const { accessToken: newAccess, refreshToken: newRefresh, user } = res.data.data;
+      const normalized = withActiveDomains(user as AuthUser);
       storage.set(ACCESS_KEY, newAccess);
       storage.set(REFRESH_KEY, newRefresh);
+      storage.set(USER_ID_STORAGE_KEY, normalized.id);
       set({
-        user,
+        user: normalized,
         accessToken: newAccess,
         refreshToken: newRefresh,
         isAuthenticated: true,

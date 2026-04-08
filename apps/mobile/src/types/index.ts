@@ -84,6 +84,11 @@ export interface User {
   active_domain: ActiveDomain;
   created_at: string;
   updated_at: string;
+  /** Stored height for BMI; optional until set in onboarding or profile */
+  height_cm?: number | null;
+  weight_kg?: number | null;
+  /** Derived from date_of_birth; read-only in API */
+  age?: number | null;
 }
 
 export interface Goal {
@@ -269,3 +274,4 @@ export interface AgentMessage {
   content: string;
   tool_calls?: ToolCall[];
 }
+

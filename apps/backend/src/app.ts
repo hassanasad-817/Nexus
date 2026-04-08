@@ -3,7 +3,7 @@ import helmet from "helmet";
 import compression from "compression";
 import rateLimit from "express-rate-limit";
 import type { Request, Response, NextFunction } from "express";
-import { connectAll } from "./config/db.js";
+import { connectAll, pg } from "./config/db.js";
 import { authRouter } from "./auth/auth.controller.js";
 import { agentRouter } from "./agent/agent.controller.js";
 import { ingestRouter } from "./ingest/ingest.controller.js";
@@ -12,6 +12,29 @@ import { dashboardRouter } from "./dashboard/dashboard.controller.js";
 import { automationRouter } from "./automation/automation.controller.js";
 
 const app = express();
+
+const serverStartedAt = Date.now();
+
+/** Liveness: process is up (before rate limit). */
+app.get("/health", (_req, res) => {
+  res.json({
+    ok: true,
+    service: "nexus-backend",
+    uptimeSec: Math.round(process.uptime()),
+    startedAt: new Date(serverStartedAt).toISOString(),
+  });
+});
+
+/** Readiness: Postgres responds (before rate limit). */
+app.get("/health/ready", async (_req, res) => {
+  try {
+    await pg.query("SELECT 1 AS ok");
+    res.json({ ok: true, postgres: "up" });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    res.status(503).json({ ok: false, postgres: "down", error: message });
+  }
+});
 
 app.use(helmet());
 app.use(compression());
@@ -51,11 +74,15 @@ app.use(
   },
 );
 
+import { startWorker } from "./agent/worker.js";
+
 export async function boot(port: number = Number(process.env.PORT ?? 3000)) {
   await connectAll();
-  app.listen(port, () => {
+  startWorker();
+  console.log("[worker] BullMQ automation worker started");
+  app.listen(port, "0.0.0.0", () => {
     // eslint-disable-next-line no-console
-    console.log(`Backend listening on port ${port}`);
+    console.log(`Backend listening on http://0.0.0.0:${port} (LAN devices use your PC IP)`);
   });
 }
 

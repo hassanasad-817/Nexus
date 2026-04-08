@@ -1,13 +1,17 @@
-import { MMKV } from "react-native-mmkv";
 import uuid from "react-native-uuid";
-import type { SyncRecordType, SyncRecord as SharedSyncRecord } from "@nexus/shared-types";
-import { triggerSync } from "./worker";
+import type { SyncRecordType, SyncRecord as SharedSyncRecord } from "@/types";
+import { getMMKVStorage } from "@/utils/mmkv";
+
+/** Lazy-load worker to avoid require cycle: queue → worker → queue */
+function scheduleSync(): void {
+  void import("./worker").then((m) => m.triggerSync());
+}
 
 type SyncPayload = Record<string, any>;
 
 export type SyncRecord = SharedSyncRecord<SyncPayload>;
 
-const storage = new MMKV({ id: "sync" });
+const storage = getMMKVStorage({ id: "sync" });
 
 const QUEUE_INDEX_KEY = "sync:queue:index";
 const DEAD_INDEX_KEY = "sync:dead:index";
@@ -55,7 +59,7 @@ export function enqueue(type: SyncRecordType | "ios_screen_event", payload: Sync
 
   // fire-and-forget
   setTimeout(() => {
-    void triggerSync();
+    scheduleSync();
   }, 0);
 
   return id;
@@ -180,7 +184,7 @@ export function retryDeadLetter(id: string): void {
   storage.delete(deadRecordKey(id));
 
   setTimeout(() => {
-    void triggerSync();
+    scheduleSync();
   }, 0);
 }
 

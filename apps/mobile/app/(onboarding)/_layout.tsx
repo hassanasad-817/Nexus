@@ -1,21 +1,24 @@
-import { Stack, useSegments, useRouter } from "expo-router";
-import { useEffect } from "react";
-import { View, Text, TouchableOpacity } from "react-native";
+import { Stack, useRouter } from "expo-router";
+import { StyleSheet, View, Text, TouchableOpacity } from "react-native";
+import { useEffect, useMemo } from "react";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withTiming,
 } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOnboardingStore } from "@/store/onboarding.store";
 import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/theme/ThemeContext";
 
 const TOTAL_STEPS = 4;
 
 function Header() {
-  const segments = useSegments();
+  const { colors } = useTheme();
   const router = useRouter();
   const progress = useSharedValue(0);
   const { currentStep } = useOnboardingStore();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     const step = currentStep || 1;
@@ -28,47 +31,97 @@ function Header() {
 
   const canGoBack = currentStep > 1;
 
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        header: {
+          backgroundColor: colors.background,
+          paddingBottom: 16,
+          paddingHorizontal: 20,
+        },
+        headerRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginBottom: 12,
+        },
+        iconBtn: {
+          height: 36,
+          width: 36,
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: 999,
+          backgroundColor: colors.surfaceSecondary,
+        },
+        stepLabel: {
+          fontSize: 12,
+          fontWeight: "500",
+          color: colors.textSecondary,
+        },
+        progressTrack: {
+          height: 6,
+          borderRadius: 999,
+          overflow: "hidden",
+          backgroundColor: colors.surfaceSecondary,
+        },
+        progressFill: {
+          height: "100%",
+          borderRadius: 999,
+          backgroundColor: colors.accent,
+        },
+      }),
+    [colors],
+  );
+
   return (
-    <View className="bg-[#0D1B2A] pt-12 pb-4 px-5">
-      <View className="mb-3 flex-row items-center justify-between">
+    <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) }]}>
+      <View style={styles.headerRow}>
         {canGoBack ? (
           <TouchableOpacity
-            className="h-9 w-9 items-center justify-center rounded-full bg-[#1B263B]"
+            style={styles.iconBtn}
             onPress={() => router.back()}
           >
-            <Ionicons name="chevron-back" size={18} color="#E0E1DD" />
+            <Ionicons name="chevron-back" size={18} color={colors.textPrimary} />
           </TouchableOpacity>
         ) : (
-          <View className="h-9 w-9" />
+          <View style={styles.iconBtn} />
         )}
-        <Text className="text-xs font-medium text-slate-200">
+        <Text style={styles.stepLabel}>
           Step {currentStep}/{TOTAL_STEPS}
         </Text>
-        <View className="h-9 w-9" />
+        <View style={styles.iconBtn} />
       </View>
-      <View className="h-1.5 overflow-hidden rounded-full bg-[#1B263B]">
-        <Animated.View
-          className="h-full rounded-full bg-sky-400"
-          style={barStyle}
-          // shared transition tag for smooth cross-screen progress
-          sharedTransitionTag="onboardingProgress"
-        />
+      <View style={styles.progressTrack}>
+        <Animated.View style={[styles.progressFill, barStyle]} />
       </View>
     </View>
   );
 }
 
 export default function OnboardingLayout() {
+  const { colors } = useTheme();
   return (
-    <View className="flex-1 bg-[#0D1B2A]">
+    <View style={[stylesRoot.root, { backgroundColor: colors.background }]}>
       <Header />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: "#0D1B2A" },
-        }}
-      />
+      <View style={stylesRoot.stackShell}>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.background },
+            animation: "slide_from_right",
+          }}
+        />
+      </View>
     </View>
   );
 }
 
+const stylesRoot = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  stackShell: {
+    flex: 1,
+    minHeight: 0,
+  },
+});

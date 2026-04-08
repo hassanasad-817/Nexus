@@ -1,6 +1,7 @@
-import React, { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Animated } from "react-native";
 import Svg, { Circle, Text as SvgText } from "react-native-svg";
+import { useTheme } from "@/theme/ThemeContext";
 
 type Props = {
   score: number;
@@ -8,6 +9,7 @@ type Props = {
 };
 
 export default function LifeScoreRing({ score, size = 140 }: Props) {
+  const { colors } = useTheme();
   const clamped = Math.max(0, Math.min(100, score));
   const strokeWidth = 10;
   const radius = (size - strokeWidth) / 2;
@@ -23,7 +25,11 @@ export default function LifeScoreRing({ score, size = 140 }: Props) {
   }, [animated, clamped]);
 
   const strokeColor =
-    clamped >= 75 ? "#22c55e" : clamped >= 50 ? "#f59e0b" : "#ef4444";
+    clamped >= 75
+      ? colors.success
+      : clamped >= 50
+        ? colors.warning
+        : colors.error;
 
   const animatedOffset = animated.interpolate({
     inputRange: [0, 1],
@@ -47,7 +53,7 @@ export default function LifeScoreRing({ score, size = 140 }: Props) {
         cx={center}
         cy={center}
         r={radius}
-        stroke="#E5E7EB"
+        stroke={colors.border}
         strokeWidth={strokeWidth}
         fill="none"
       />
@@ -68,7 +74,7 @@ export default function LifeScoreRing({ score, size = 140 }: Props) {
       <SvgText
         x={center}
         y={center}
-        fill="#0D1B2A"
+        fill={colors.textPrimary}
         fontSize={28}
         fontWeight="700"
         textAnchor="middle"
@@ -79,7 +85,7 @@ export default function LifeScoreRing({ score, size = 140 }: Props) {
       <SvgText
         x={center}
         y={center + 18}
-        fill="#6B7280"
+        fill={colors.textSecondary}
         fontSize={12}
         textAnchor="middle"
       >
@@ -90,4 +96,3 @@ export default function LifeScoreRing({ score, size = 140 }: Props) {
 }
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-

@@ -1,7 +1,9 @@
-import React, { memo } from "react";
+import { memo, useMemo } from "react";
 import { View, Text, TouchableOpacity, Alert, Switch } from "react-native";
 import { Swipeable } from "react-native-gesture-handler";
 import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/theme/ThemeContext";
+import type { lightColors } from "@/theme/colors";
 
 type Props = {
   id: string;
@@ -16,24 +18,28 @@ type Props = {
   onDelete: (id: string) => void;
 };
 
-function typeColors(type: string): { bg: string; fg: string } {
+function typeColors(
+  type: string,
+  colors: typeof lightColors,
+): { bg: string; fg: string } {
   switch (type) {
     case "health_digest":
-      return { bg: "#D4EDDA", fg: "#1A4731" };
+      return { bg: colors.healthLight, fg: colors.health };
     case "finance_digest":
-      return { bg: "#FFF3CD", fg: "#7B5200" };
+      return { bg: colors.warningLight, fg: colors.warning };
     case "news_digest":
-      return { bg: "#D6E4F7", fg: "#1B4F8A" };
+      return { bg: colors.productivityLight, fg: colors.primaryLight };
     case "goal_check":
-      return { bg: "#EDE7F6", fg: "#4527A0" };
+      return { bg: colors.newsLight, fg: colors.news };
     case "habit_nudge":
-      return { bg: "#C3FAE8", fg: "#0E6B72" };
+      return { bg: colors.successLight, fg: colors.success };
     default:
-      return { bg: "#E9ECEF", fg: "#444444" };
+      return { bg: colors.surfaceTertiary, fg: colors.textSecondary };
   }
 }
 
 function AutomationCardInner(props: Props) {
+  const { colors } = useTheme();
   const {
     id,
     name,
@@ -47,7 +53,7 @@ function AutomationCardInner(props: Props) {
     onDelete,
   } = props;
 
-  const { bg, fg } = typeColors(action_type);
+  const { bg, fg } = typeColors(action_type, colors);
 
   const renderRightActions = () => (
     <TouchableOpacity
@@ -69,13 +75,13 @@ function AutomationCardInner(props: Props) {
         width: 80,
         justifyContent: "center",
         alignItems: "center",
-        backgroundColor: "#dc2626",
+        backgroundColor: colors.error,
         borderRadius: 16,
         marginVertical: 4,
       }}
     >
-      <Ionicons name="trash" size={20} color="#F9FAFB" />
-      <Text className="mt-1 text-[11px] font-semibold text-slate-50">
+      <Ionicons name="trash" size={20} color={colors.textInverse} />
+      <Text style={{ marginTop: 4, fontSize: 11, fontWeight: "600", color: colors.textInverse }}>
         Delete
       </Text>
     </TouchableOpacity>
@@ -88,13 +94,13 @@ function AutomationCardInner(props: Props) {
         width: 80,
         justifyContent: "center",
         alignItems: "center",
-        backgroundColor: "#2563eb",
+        backgroundColor: colors.accent,
         borderRadius: 16,
         marginVertical: 4,
       }}
     >
-      <Ionicons name="create-outline" size={20} color="#EFF6FF" />
-      <Text className="mt-1 text-[11px] font-semibold text-slate-50">
+      <Ionicons name="create-outline" size={20} color={colors.textInverse} />
+      <Text style={{ marginTop: 4, fontSize: 11, fontWeight: "600", color: colors.textInverse }}>
         Edit
       </Text>
     </TouchableOpacity>
@@ -104,18 +110,35 @@ function AutomationCardInner(props: Props) {
     last_run_status === "success"
       ? "checkmark-circle"
       : last_run_status === "failed"
-      ? "close-circle"
-      : "remove-circle-outline";
+        ? "close-circle"
+        : "remove-circle-outline";
   const statusColor =
     last_run_status === "success"
-      ? "#16a34a"
+      ? colors.success
       : last_run_status === "failed"
-      ? "#dc2626"
-      : "#9CA3AF";
+        ? colors.error
+        : colors.textTertiary;
 
   const lastRunLabel = last_run_at
     ? new Date(last_run_at).toLocaleString()
     : "No runs yet";
+
+  const cardStyle = useMemo(
+    () => ({
+      marginHorizontal: 12,
+      marginVertical: 8,
+      borderRadius: 16,
+      backgroundColor: colors.surface,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      shadowColor: "#000",
+      shadowOpacity: 0.06,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 2,
+    }),
+    [colors.surface],
+  );
 
   return (
     <Swipeable
@@ -126,17 +149,18 @@ function AutomationCardInner(props: Props) {
       <TouchableOpacity
         activeOpacity={0.9}
         onPress={() => onPress(id)}
-        className="mx-3 my-2 rounded-2xl bg-white px-4 py-3 shadow-sm"
+        style={cardStyle}
       >
         <View className="flex-row items-center justify-between">
           <View className="flex-1 pr-3">
             <Text
-              className="text-sm font-semibold text-[#0D1B2A]"
+              className="text-sm font-semibold"
+              style={{ color: colors.textPrimary }}
               numberOfLines={1}
             >
               {name}
             </Text>
-            <Text className="mt-0.5 text-[11px] text-slate-500">
+            <Text style={{ marginTop: 2, fontSize: 11, color: colors.textSecondary }}>
               {schedule_human ?? "Scheduled"}
             </Text>
             <View className="mt-1 flex-row items-center">
@@ -157,19 +181,19 @@ function AutomationCardInner(props: Props) {
             <Switch
               value={is_active}
               onValueChange={() => onToggle(id)}
-              thumbColor={is_active ? "#22c55e" : "#9CA3AF"}
+              thumbColor={is_active ? colors.success : colors.textTertiary}
             />
             <Ionicons
               name="chevron-forward"
               size={18}
-              color="#9CA3AF"
+              color={colors.textTertiary}
               style={{ marginTop: 4 }}
             />
           </View>
         </View>
         <View className="mt-2 flex-row items-center">
           <Ionicons name={statusIcon as any} size={14} color={statusColor} />
-          <Text className="ml-1 text-[11px] text-slate-500">
+          <Text style={{ marginLeft: 4, fontSize: 11, color: colors.textSecondary }}>
             {lastRunLabel}
           </Text>
         </View>
@@ -188,4 +212,3 @@ const AutomationCard = memo(
 );
 
 export default AutomationCard;
-

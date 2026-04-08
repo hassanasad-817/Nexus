@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -7,7 +7,8 @@ import {
   Modal,
   Pressable,
 } from "react-native";
-import type { UserDailyStats } from "shared-types";
+import type { UserDailyStats } from "@/types";
+import { useTheme } from "@/theme/ThemeContext";
 
 type Props = {
   dailyStats: UserDailyStats[];
@@ -49,6 +50,7 @@ function buildCells(stats: UserDailyStats[]): { cells: Cell[]; dates: Date[] } {
 }
 
 function HeatmapGridInner({ dailyStats, label }: Props) {
+  const { colors } = useTheme();
   const { cells, dates } = useMemo(
     () => buildCells(dailyStats ?? []),
     [dailyStats],
@@ -59,11 +61,21 @@ function HeatmapGridInner({ dailyStats, label }: Props) {
     value: 0,
   });
 
+  const heatColors = useMemo(
+    () => ({
+      empty: colors.surfaceTertiary,
+      l1: colors.accentLight,
+      l2: colors.accent,
+      l3: colors.primaryLight,
+    }),
+    [colors],
+  );
+
   const renderCell = ({ item }: { item: Cell }) => {
-    let bg = "#E9ECEF";
-    if (item.value === 1) bg = "#74C0FC";
-    else if (item.value === 2 || item.value === 3) bg = "#4A9EED";
-    else if (item.value >= 4) bg = "#1864AB";
+    let bg = heatColors.empty;
+    if (item.value === 1) bg = heatColors.l1;
+    else if (item.value === 2 || item.value === 3) bg = heatColors.l2;
+    else if (item.value >= 4) bg = heatColors.l3;
 
     return (
       <TouchableOpacity
@@ -106,16 +118,23 @@ function HeatmapGridInner({ dailyStats, label }: Props) {
   return (
     <View className="mt-3">
       {label && (
-        <Text className="mb-1 text-xs font-semibold text-[#0D1B2A]">
+        <Text
+          style={{
+            marginBottom: 4,
+            fontSize: 12,
+            fontWeight: "600",
+            color: colors.textPrimary,
+          }}
+        >
           {label}
         </Text>
       )}
       <View className="flex-row">
         <View className="mr-1 justify-between py-1">
-          {weekdayLabels.map((d) => (
+          {weekdayLabels.map((d, index) => (
             <Text
-              key={d}
-              className="text-[9px] text-slate-400"
+              key={`day-label-${index}`}
+              style={{ fontSize: 9, color: colors.textTertiary }}
             >
               {d}
             </Text>
@@ -129,22 +148,22 @@ function HeatmapGridInner({ dailyStats, label }: Props) {
               marginBottom: 2,
             }}
           >
-            {columnHeaders.map((label, i) => (
+            {columnHeaders.map((lbl, i) => (
               <Text
                 key={i}
                 style={{
                   width: 14,
                   fontSize: 9,
-                  color: "#888888",
+                  color: colors.textTertiary,
                 }}
               >
-                {label}
+                {lbl}
               </Text>
             ))}
           </View>
           <FlatList
             data={cells}
-            keyExtractor={(item, index) => item.dateStr + index}
+            keyExtractor={(item, index) => `${item.dateStr}_${index}`}
             numColumns={13}
             scrollEnabled={false}
             renderItem={renderCell}
@@ -181,13 +200,23 @@ function HeatmapGridInner({ dailyStats, label }: Props) {
               paddingHorizontal: 12,
               paddingVertical: 8,
               borderRadius: 8,
-              backgroundColor: "#0D1B2A",
+              backgroundColor: colors.surface,
+              borderWidth: 1,
+              borderColor: colors.border,
             }}
           >
-            <Text className="text-xs font-semibold text-slate-50">
+            <Text
+              style={{ fontSize: 12, fontWeight: "600", color: colors.textPrimary }}
+            >
               {tooltip.dateStr}
             </Text>
-            <Text className="mt-1 text-[11px] text-slate-200">
+            <Text
+              style={{
+                marginTop: 4,
+                fontSize: 11,
+                color: colors.textSecondary,
+              }}
+            >
               {tooltip.value} sessions
             </Text>
           </View>
@@ -199,8 +228,8 @@ function HeatmapGridInner({ dailyStats, label }: Props) {
 
 const HeatmapGrid = memo(
   HeatmapGridInner,
-  (prev, next) => prev.dailyStats.length === next.dailyStats.length,
+  (prev, next) =>
+    prev.dailyStats === next.dailyStats && prev.label === next.label,
 );
 
 export default HeatmapGrid;
-

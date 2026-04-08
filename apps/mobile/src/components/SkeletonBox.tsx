@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from "react";
-import { Animated, ViewStyle } from "react-native";
+import { useEffect, useRef } from "react";
+import { Animated, ViewStyle, type StyleProp } from "react-native";
 
 type Props = {
   width: number | string;
@@ -39,16 +39,18 @@ export default function SkeletonBox({
 
   return (
     <Animated.View
-      style={[
-        {
-          width,
-          height,
-          borderRadius,
-          backgroundColor: "#E9ECEF",
-          opacity,
-        },
-        style,
-      ]}
+      style={
+        [
+          {
+            width,
+            height,
+            borderRadius,
+            backgroundColor: "#E9ECEF",
+            opacity,
+          },
+          style,
+        ] as StyleProp<ViewStyle>
+      }
     />
   );
 }

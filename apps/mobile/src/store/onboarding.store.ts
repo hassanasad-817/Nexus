@@ -1,13 +1,16 @@
 import { create } from "zustand";
-import { MMKV } from "react-native-mmkv";
+import { getMMKVStorage } from "@/utils/mmkv";
 
-const storage = new MMKV();
+const storage = getMMKVStorage();
 const KEY = "onboarding:state";
 
 export type Domain = "health" | "finance" | "productivity" | "news";
 
 export interface GoalsState {
   healthPrimary?: string;
+  /** Stored in cm; set from onboarding health metrics when provided */
+  height_cm?: number;
+  weight_kg?: number;
   financePrimary?: string;
   financeTargetAmount?: number;
   financeTargetDate?: string;

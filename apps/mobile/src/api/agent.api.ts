@@ -1,4 +1,4 @@
-import type { AgentMessage } from "@nexus/shared-types";
+import { env } from "@/config/env";
 
 export interface AgentEvent {
   type: "text" | "tool_start" | "tool_done" | "done" | "error";
@@ -13,11 +13,9 @@ export async function sendMessage(
   const controller = new AbortController();
   const signal = controller.signal;
 
-  const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
-
   (async () => {
     try {
-      const res = await fetch(`${API_BASE}/agent/message`, {
+      const res = await fetch(`${env.apiUrl}/agent/message`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

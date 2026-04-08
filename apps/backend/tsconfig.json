@@ -6,8 +6,7 @@
     "rootDir": "./src",
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"],
-      "@nexus/shared-types": ["../../packages/shared-types/src"]
+      "@/*": ["./src/*"]
     }
   },
   "include": ["src/**/*.ts"],

@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express";
 import { z } from "zod";
 import * as authService from "./auth.service.js";
 import { validate } from "../middleware/validate.js";
-import type { ApiResponse } from "@nexus/shared-types";
+import type { ApiResponse } from "@/types";
 
 const router = Router();
 

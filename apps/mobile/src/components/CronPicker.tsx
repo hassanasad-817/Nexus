@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, Platform } from "react-native";
+import { useEffect, useState, useMemo } from "react";
+import { View, Text, TouchableOpacity, Platform, StyleSheet } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import { useTheme } from "@/theme/ThemeContext";
 
 type Props = {
   value: string;
@@ -25,13 +26,12 @@ function parseCronToState(cron: string): CronState {
   const parts = cron.trim().split(/\s+/);
   if (parts.length !== 5) return defaultState;
 
-  const [minute, hour, dom, month, dow] = parts;
+  const [minute, hour, dom, _month, dow] = parts;
   const h = parseInt(hour);
   const m = parseInt(minute);
   const safeH = isNaN(h) ? 8 : h;
   const safeM = isNaN(m) ? 0 : m;
 
-  // Monthly
   if (dom !== "*" && !isNaN(parseInt(dom))) {
     return {
       repeatType: "monthly",
@@ -41,13 +41,11 @@ function parseCronToState(cron: string): CronState {
     };
   }
 
-  // Specific days (comma-separated or range)
   if (dow !== "*") {
     const dayIndices = dow
       .split(",")
       .map((d) => {
         if (d.includes("-")) {
-          // range like 1-5: expand it
           const [start, end] = d.split("-").map(Number);
           return Array.from({ length: end - start + 1 }, (_, i) => start + i);
         }
@@ -66,7 +64,6 @@ function parseCronToState(cron: string): CronState {
     };
   }
 
-  // Daily (default)
   return {
     repeatType: "daily",
     selectedDays: Array(7).fill(false),
@@ -93,15 +90,96 @@ function encodeToCron(state: CronState): string {
     return `${m} ${h} * * ${dow}`;
   }
 
-  // daily
   return `${m} ${h} * * *`;
 }
 
 const DAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 
 export default function CronPicker({ value, onChange }: Props) {
+  const { colors } = useTheme();
   const [state, setState] = useState<CronState>(() => parseCronToState(value));
   const [showPicker, setShowPicker] = useState(false);
+
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        wrap: {
+          marginTop: 12,
+          borderRadius: 16,
+          backgroundColor: colors.surfaceSecondary,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+        },
+        sectionTitle: {
+          marginBottom: 8,
+          fontSize: 14,
+          fontWeight: "600",
+          color: colors.textPrimary,
+        },
+        segmentOuter: {
+          marginBottom: 12,
+          flexDirection: "row",
+          borderRadius: 999,
+          backgroundColor: colors.surface,
+          padding: 4,
+        },
+        segmentBtn: {
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: 999,
+          paddingVertical: 4,
+        },
+        segmentBtnActive: {
+          backgroundColor: colors.primary,
+        },
+        segmentLabel: {
+          fontSize: 12,
+        },
+        dayRow: {
+          marginBottom: 12,
+          flexDirection: "row",
+          justifyContent: "space-between",
+        },
+        dayBtn: {
+          height: 32,
+          width: 32,
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: 999,
+          borderWidth: 1,
+        },
+        dayLabel: {
+          fontSize: 12,
+          fontWeight: "600",
+        },
+        atLabel: {
+          marginBottom: 4,
+          fontSize: 12,
+          color: colors.textSecondary,
+        },
+        timeBtn: {
+          width: 128,
+          borderRadius: 999,
+          borderWidth: 1,
+          borderColor: colors.primary,
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+        },
+        timeBtnText: {
+          fontSize: 14,
+          color: colors.textPrimary,
+        },
+        preview: {
+          marginTop: 4,
+          textAlign: "center",
+          fontSize: 14,
+          fontWeight: "600",
+          color: colors.textPrimary,
+        },
+      }),
+    [colors],
+  );
 
   useEffect(() => {
     const cron = encodeToCron(state);
@@ -157,11 +235,9 @@ export default function CronPicker({ value, onChange }: Props) {
   })();
 
   return (
-    <View className="mt-3 rounded-2xl bg-[#F9FAFB] px-4 py-3">
-      <Text className="mb-2 text-sm font-semibold text-[#0D1B2A]">
-        Schedule
-      </Text>
-      <View className="mb-3 flex-row rounded-full bg-white p-1">
+    <View style={styles.wrap}>
+      <Text style={styles.sectionTitle}>Schedule</Text>
+      <View style={styles.segmentOuter}>
         {[
           { key: "daily", label: "Every day" },
           { key: "specific", label: "Specific days" },
@@ -171,15 +247,16 @@ export default function CronPicker({ value, onChange }: Props) {
           return (
             <TouchableOpacity
               key={opt.key}
-              onPress={() => setRepeatType(opt.key as any)}
-              className={`flex-1 items-center justify-center rounded-full py-1 ${
-                active ? "bg-[#0D1B2A]" : ""
-              }`}
+              onPress={() => setRepeatType(opt.key as CronState["repeatType"])}
+              style={[styles.segmentBtn, active && styles.segmentBtnActive]}
             >
               <Text
-                className={`text-xs ${
-                  active ? "text-white" : "text-[#0D1B2A]"
-                }`}
+                style={[
+                  styles.segmentLabel,
+                  {
+                    color: active ? colors.textInverse : colors.textPrimary,
+                  },
+                ]}
               >
                 {opt.label}
               </Text>
@@ -189,21 +266,28 @@ export default function CronPicker({ value, onChange }: Props) {
       </View>
 
       {state.repeatType === "specific" && (
-        <View className="mb-3 flex-row justify-between">
+        <View style={styles.dayRow}>
           {DAY_LABELS.map((d, idx) => {
             const active = state.selectedDays[idx];
             return (
               <TouchableOpacity
-                key={d}
+                key={`${d}-${idx}`}
                 onPress={() => toggleDay(idx)}
-                className={`h-8 w-8 items-center justify-center rounded-full ${
-                  active ? "bg-[#0D1B2A]" : "border border-[#0D1B2A]"
-                }`}
+                style={[
+                  styles.dayBtn,
+                  {
+                    backgroundColor: active ? colors.primary : "transparent",
+                    borderColor: colors.primary,
+                  },
+                ]}
               >
                 <Text
-                  className={`text-xs font-semibold ${
-                    active ? "text-white" : "text-[#0D1B2A]"
-                  }`}
+                  style={[
+                    styles.dayLabel,
+                    {
+                      color: active ? colors.textInverse : colors.textPrimary,
+                    },
+                  ]}
                 >
                   {d}
                 </Text>
@@ -214,7 +298,7 @@ export default function CronPicker({ value, onChange }: Props) {
       )}
 
       <View className="mb-3">
-        <Text className="mb-1 text-xs text-slate-600">At</Text>
+        <Text style={styles.atLabel}>At</Text>
         {Platform.OS === "ios" ? (
           <DateTimePicker
             mode="time"
@@ -233,9 +317,9 @@ export default function CronPicker({ value, onChange }: Props) {
         ) : (
           <TouchableOpacity
             onPress={() => setShowPicker(true)}
-            className="w-32 rounded-full border border-[#0D1B2A] px-3 py-2"
+            style={styles.timeBtn}
           >
-            <Text className="text-sm text-[#0D1B2A]">{timeLabel}</Text>
+            <Text style={styles.timeBtnText}>{timeLabel}</Text>
           </TouchableOpacity>
         )}
         {showPicker && Platform.OS !== "ios" && (
@@ -255,10 +339,7 @@ export default function CronPicker({ value, onChange }: Props) {
         )}
       </View>
 
-      <Text className="mt-1 text-center text-sm font-semibold text-[#0D1B2A]">
-        {preview}
-      </Text>
+      <Text style={styles.preview}>{preview}</Text>
     </View>
   );
 }
-

@@ -1,9 +1,10 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { pg } from "../config/db.js";
-import type { SubscriptionTier, ActiveDomain } from "@nexus/shared-types";
+import type { SubscriptionTier, ActiveDomain } from "@/types";
+import { getEnv } from "../config/env.js";
 
-const JWT_SECRET = process.env.JWT_SECRET ?? "";
+const JWT_SECRET = getEnv().JWT_SECRET;
 
 export interface UserProfile {
   id: string;

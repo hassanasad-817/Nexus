@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { View, TextInput, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { KeyboardTypeOptions } from "react-native";
+import { useTheme } from "@/theme/ThemeContext";
 
 type Props = {
   icon: string;
@@ -28,13 +29,14 @@ export default function IconInput({
   onRightIconPress,
   error,
 }: Props) {
+  const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
 
   const borderColor = error
-    ? "#ef4444"
+    ? colors.error
     : focused
-    ? "#4a9eed"
-    : "#D1D9E0";
+    ? colors.accent
+    : colors.borderStrong;
 
   return (
     <View className="mb-3">
@@ -45,14 +47,14 @@ export default function IconInput({
           borderWidth: 1,
           borderColor,
           borderRadius: 12,
-          backgroundColor: "#FFFFFF",
+          backgroundColor: colors.surface,
           paddingHorizontal: 12,
         }}
       >
         <Ionicons
           name={icon as any}
           size={18}
-          color="#6B7E9A"
+          color={colors.textSecondary}
           style={{ marginRight: 8 }}
         />
         <TextInput
@@ -60,10 +62,10 @@ export default function IconInput({
             flex: 1,
             height: 48,
             fontSize: 16,
-            color: "#0D1B2A",
+            color: colors.textPrimary,
           }}
           placeholder={placeholder}
-          placeholderTextColor="#9CA3AF"
+          placeholderTextColor={colors.textTertiary}
           value={value}
           onChangeText={onChangeText}
           secureTextEntry={secureTextEntry}
@@ -77,13 +79,13 @@ export default function IconInput({
             <Ionicons
               name={rightIcon as any}
               size={18}
-              color="#6B7E9A"
+              color={colors.textSecondary}
             />
           </TouchableOpacity>
         )}
       </View>
       {error && (
-        <Text className="mt-1 text-xs text-[#ef4444]">
+        <Text className="mt-1 text-xs" style={{ color: colors.error }}>
           {error}
         </Text>
       )}

@@ -1,8 +1,6 @@
 import { create } from "zustand";
-import type { AgentMessage } from "@nexus/shared-types";
-import axios from "axios";
-
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
+import type { AgentMessage } from "@/types";
+import apiClient from "@/api/client";
 
 export interface ChatState {
   messages: AgentMessage[];
@@ -75,7 +73,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     try {
       const params: any = { limit: 30 };
       if (append && cursor) params.cursor = cursor;
-      const res = await axios.get(`${API_BASE}/agent/history`, { params });
+      const res = await apiClient.get("/agent/history", { params });
       const { messages, has_more, next_cursor } = res.data as {
         messages: { role: string; content: string }[];
         has_more: boolean;

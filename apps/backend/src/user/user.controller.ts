@@ -1,16 +1,25 @@
 import { Router, Request, Response } from "express";
 import { z } from "zod";
-import { Anthropic } from "@anthropic-ai/sdk";
 import { pg } from "../config/db.js";
+import { generateGeminiText } from "../lib/gemini.js";
 import { requireAuth } from "../middleware/auth.js";
 import { bustContextCache } from "../agent/context-assembler.js";
 
 const router = Router();
 
+function stripMarkdownJsonFence(s: string): string {
+  const t = s.trim();
+  const fenced = /^```(?:json)?\s*([\s\S]*?)```$/m.exec(t);
+  if (fenced?.[1]) return fenced[1].trim();
+  return t;
+}
+
 const profilePatchSchema = z.object({
   name: z.string().min(1).optional(),
   timezone: z.string().min(1).optional(),
   notification_prefs: z.record(z.any()).optional(),
+  height_cm: z.number().min(30).max(300).optional(),
+  weight_kg: z.number().min(5).max(500).optional(),
 });
 
 const domainsPatchSchema = z.object({
@@ -42,7 +51,12 @@ router.get(
     const result = await pg.query(
       `
       SELECT id, email, name, timezone, locale, subscription_tier,
-             active_domain, notification_prefs
+             active_domain, notification_prefs,
+             height_cm, weight_kg,
+             CASE
+               WHEN date_of_birth IS NULL THEN NULL
+               ELSE EXTRACT(YEAR FROM AGE(CURRENT_DATE, date_of_birth))::INTEGER
+             END AS age
       FROM users
       WHERE id = $1
       `,
@@ -76,7 +90,8 @@ router.patch(
       return;
     }
     const userId = req.userId!;
-    const { name, timezone, notification_prefs } = parsed.data;
+    const { name, timezone, notification_prefs, height_cm, weight_kg } =
+      parsed.data;
 
     await pg.query(
       `
@@ -85,10 +100,19 @@ router.patch(
         name = COALESCE($2, name),
         timezone = COALESCE($3, timezone),
         notification_prefs = COALESCE($4::jsonb, notification_prefs),
+        height_cm = COALESCE($5::numeric, height_cm),
+        weight_kg = COALESCE($6::numeric, weight_kg),
         updated_at = NOW()
       WHERE id = $1
       `,
-      [userId, name ?? null, timezone ?? null, notification_prefs ?? null],
+      [
+        userId,
+        name ?? null,
+        timezone ?? null,
+        notification_prefs ?? null,
+        height_cm ?? null,
+        weight_kg ?? null,
+      ],
     );
 
     await bustContextCache(userId);
@@ -153,8 +177,7 @@ router.post(
       `
       SELECT id
       FROM goals
-      WHERE user_id = $1 AND domain = $2
-      ORDER BY similarity(title, $3) DESC
+      WHERE user_id = $1 AND domain = $2 AND LOWER(TRIM(title)) = LOWER(TRIM($3))
       LIMIT 1
       `,
       [userId, domain, title],
@@ -292,10 +315,6 @@ router.post(
     const text =
       typeof body === "string" ? body : body.toString("utf-8");
 
-    const anthropic = new Anthropic({
-      apiKey: process.env.ANTHROPIC_API_KEY ?? "",
-    });
-
     const prompt = `
 You are a parser for financial statements (CSV or text extracted from PDF).
 
@@ -307,30 +326,26 @@ Content:
 ${text.slice(0, 20000)}
 `;
 
-    const response = await anthropic.messages.create({
-      model: "claude-3-5-sonnet-20250514",
-      max_tokens: 1024,
-      system: "You output only strict JSON.",
-      messages: [
-        {
-          role: "user",
-          content: [{ type: "text", text: prompt }],
-        },
-      ],
-    });
+    let rawJson: string;
+    try {
+      rawJson = await generateGeminiText({
+        system: "You output only strict JSON.",
+        user: prompt,
+        maxOutputTokens: 1024,
+      });
+    } catch {
+      res.status(500).json({ error: "Failed to parse statement" });
+      return;
+    }
 
-    const textBlock = response.content.find(
-      (b) => b.type === "text",
-    ) as Anthropic.Messages.TextBlock | undefined;
-
-    if (!textBlock) {
+    if (!rawJson) {
       res.status(500).json({ error: "Failed to parse statement" });
       return;
     }
 
     let parsedJson: any;
     try {
-      parsedJson = JSON.parse(textBlock.text);
+      parsedJson = JSON.parse(stripMarkdownJsonFence(rawJson));
     } catch {
       res.status(500).json({ error: "Parser returned invalid JSON" });
       return;

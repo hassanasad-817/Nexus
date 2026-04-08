@@ -1,6 +1,11 @@
 {
   "name": "nexus",
   "private": true,
+  "pnpm": {
+    "patchedDependencies": {
+      "react-native-css-interop@0.2.3": "patches/react-native-css-interop@0.2.3.patch"
+    }
+  },
   "scripts": {
     "mobile": "pnpm --filter mobile dev",
     "backend": "pnpm --filter backend dev",

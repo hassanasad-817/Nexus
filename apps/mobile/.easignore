@@ -1,8 +1,8 @@
 node_modules/
-.git/
-*.log
-.env
-.env.local
 android/
 ios/
+.git/
+*.log
+apps/backend/
+packages/
 

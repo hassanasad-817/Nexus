@@ -1,5 +1,5 @@
-import mongoose, { Schema, model } from "mongoose";
-import type { MemoryType, MemorySource } from "@nexus/shared-types";
+import { Schema, model } from "mongoose";
+import type { MemoryType, MemorySource } from "@/types";
 
 export interface IAiMemory {
   user_id: string;

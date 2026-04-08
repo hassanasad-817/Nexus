@@ -14,10 +14,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "baseUrl": ".",
-    "paths": {
-      "@nexus/shared-types": ["./packages/shared-types/src"],
-      "@nexus/shared-types/*": ["./packages/shared-types/src/*"]
-    }
+    "paths": {}
   },
   "exclude": ["node_modules", "**/dist", "**/build", "**/.expo"]
 }

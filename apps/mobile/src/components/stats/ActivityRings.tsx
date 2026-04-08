@@ -1,6 +1,7 @@
-import React, { memo, useEffect, useRef, useState } from "react";
-import { View, Text, Animated } from "react-native";
+import { memo, useEffect, useRef, useState, useMemo } from "react";
+import { View, Text, Animated, StyleSheet } from "react-native";
 import Svg, { Circle, Path, G, Text as SvgText } from "react-native-svg";
+import { useTheme } from "@/theme/ThemeContext";
 
 type Props = {
   steps: number;
@@ -39,6 +40,7 @@ function ActivityRingsInner({
   activeMinutes,
   workoutCount,
 }: Props) {
+  const { colors } = useTheme();
   const cx = 100;
   const cy = 100;
 
@@ -71,6 +73,15 @@ function ActivityRingsInner({
   const midR = 62;
   const innerR = 44;
 
+  const statStyle = useMemo(
+    () => [styles.stat, { color: colors.textPrimary }],
+    [colors.textPrimary],
+  );
+  const subStyle = useMemo(
+    () => [styles.sub, { color: colors.textSecondary }],
+    [colors.textSecondary],
+  );
+
   return (
     <View className="items-center">
       <Svg width={200} height={200}>
@@ -79,7 +90,7 @@ function ActivityRingsInner({
             cx={cx}
             cy={cy}
             r={outerR}
-            stroke="#E9ECEF"
+            stroke={colors.border}
             strokeWidth={14}
             fill="none"
           />
@@ -87,7 +98,7 @@ function ActivityRingsInner({
             cx={cx}
             cy={cy}
             r={midR}
-            stroke="#E9ECEF"
+            stroke={colors.border}
             strokeWidth={14}
             fill="none"
           />
@@ -95,28 +106,28 @@ function ActivityRingsInner({
             cx={cx}
             cy={cy}
             r={innerR}
-            stroke="#E9ECEF"
+            stroke={colors.border}
             strokeWidth={14}
             fill="none"
           />
 
           <Path
             d={describeArc(cx, cy, outerR, stepsLive)}
-            stroke="#22c55e"
+            stroke={colors.success}
             strokeWidth={14}
             fill="none"
             strokeLinecap="round"
           />
           <Path
             d={describeArc(cx, cy, midR, activeLive)}
-            stroke="#4a9eed"
+            stroke={colors.accent}
             strokeWidth={14}
             fill="none"
             strokeLinecap="round"
           />
           <Path
             d={describeArc(cx, cy, innerR, workoutLive)}
-            stroke="#f59e0b"
+            stroke={colors.warning}
             strokeWidth={14}
             fill="none"
             strokeLinecap="round"
@@ -127,7 +138,7 @@ function ActivityRingsInner({
             y={cy - 6}
             fontSize={14}
             fontWeight="600"
-            fill="#0D1B2A"
+            fill={colors.textPrimary}
             textAnchor="middle"
           >
             {steps}
@@ -136,32 +147,37 @@ function ActivityRingsInner({
             x={cx}
             y={cy + 8}
             fontSize={10}
-            fill="#6B7280"
+            fill={colors.textSecondary}
             textAnchor="middle"
           >
             steps
           </SvgText>
         </G>
       </Svg>
-      <View className="mt-2 flex-row justify-between px-4 w-full">
+      <View className="mt-2 w-full flex-row justify-between px-4">
         <View className="items-center">
-          <Text className="text-xs font-semibold text-[#0D1B2A]">
-            {Math.round(activeMinutes)}
-          </Text>
-          <Text className="text-[11px] text-slate-500">active min</Text>
+          <Text style={statStyle}>{Math.round(activeMinutes)}</Text>
+          <Text style={subStyle}>active min</Text>
         </View>
         <View className="items-center">
-          <Text className="text-xs font-semibold text-[#0D1B2A]">
-            {workoutCount}
-          </Text>
-          <Text className="text-[11px] text-slate-500">workouts</Text>
+          <Text style={statStyle}>{workoutCount}</Text>
+          <Text style={subStyle}>workouts</Text>
         </View>
       </View>
     </View>
   );
 }
 
+const styles = StyleSheet.create({
+  stat: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  sub: {
+    fontSize: 11,
+  },
+});
+
 const ActivityRings = memo(ActivityRingsInner);
 
 export default ActivityRings;
-

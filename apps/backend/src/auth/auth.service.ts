@@ -1,10 +1,11 @@
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
+import jwt, { type SignOptions } from "jsonwebtoken";
 import { pg, redis } from "../config/db.js";
-import type { SubscriptionTier, ActiveDomain } from "@nexus/shared-types";
+import { getEnv } from "../config/env.js";
+import type { SubscriptionTier, ActiveDomain } from "@/types";
 
 const BCRYPT_COST = 12;
-const JWT_SECRET = process.env.JWT_SECRET ?? "";
+const JWT_SECRET = getEnv().JWT_SECRET;
 const JWT_EXPIRY = process.env.JWT_EXPIRY ?? "15m";
 const JWT_REFRESH_EXPIRY = process.env.JWT_REFRESH_EXPIRY ?? "30d";
 const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
@@ -48,11 +49,19 @@ async function userById(id: string): Promise<AuthUser | null> {
 }
 
 function signAccessToken(userId: string): string {
-  return jwt.sign({ sub: userId, type: "access" }, JWT_SECRET, { expiresIn: JWT_EXPIRY });
+  return jwt.sign(
+    { sub: userId, type: "access" },
+    JWT_SECRET,
+    { expiresIn: JWT_EXPIRY } as SignOptions,
+  );
 }
 
 function signRefreshToken(userId: string): string {
-  return jwt.sign({ sub: userId, type: "refresh" }, JWT_SECRET, { expiresIn: JWT_REFRESH_EXPIRY });
+  return jwt.sign(
+    { sub: userId, type: "refresh" },
+    JWT_SECRET,
+    { expiresIn: JWT_REFRESH_EXPIRY } as SignOptions,
+  );
 }
 
 async function saveRefreshSession(refreshToken: string, userId: string): Promise<void> {

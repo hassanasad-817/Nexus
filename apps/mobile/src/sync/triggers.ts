@@ -5,7 +5,7 @@ import { getPendingRecords } from "./queue";
 import { triggerSync } from "./worker";
 
 let safetyNetTimer: ReturnType<typeof setTimeout> | null = null;
-let appStateListener: ((state: AppStateStatus) => void) | null = null;
+let appStateSubscription: { remove: () => void } | null = null;
 let netInfoUnsubscribe: (() => void) | null = null;
 
 export function onSessionClose(): void {
@@ -51,13 +51,13 @@ export function startSafetyNetTimer(): void {
 }
 
 export function registerAppStateTrigger() {
-  if (appStateListener) return;
-  appStateListener = (state: AppStateStatus) => {
+  if (appStateSubscription) return;
+  const listener = (state: AppStateStatus) => {
     if (state === "active") {
       onAppForeground();
     }
   };
-  AppState.addEventListener("change", appStateListener);
+  appStateSubscription = AppState.addEventListener("change", listener);
 }
 
 export function registerNetInfoTrigger() {
@@ -70,9 +70,9 @@ export function registerNetInfoTrigger() {
 }
 
 export function cleanupSyncTriggers() {
-  if (appStateListener) {
-    AppState.removeEventListener("change", appStateListener);
-    appStateListener = null;
+  if (appStateSubscription) {
+    appStateSubscription.remove();
+    appStateSubscription = null;
   }
   if (netInfoUnsubscribe) {
     netInfoUnsubscribe();

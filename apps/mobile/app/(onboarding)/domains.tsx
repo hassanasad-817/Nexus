@@ -10,6 +10,7 @@ import { Ionicons, Feather } from "@expo/vector-icons";
 import { useOnboardingStore } from "@/store/onboarding.store";
 import type { Domain } from "@/store/onboarding.store";
 import { useRouter } from "expo-router";
+import { useTheme } from "@/theme/ThemeContext";
 
 const CARDS: {
   key: Domain;
@@ -59,6 +60,7 @@ function DomainCard({
   onToggle: () => void;
   index: number;
 }) {
+  const { colors } = useTheme();
   const scale = useSharedValue(1);
 
   useEffect(() => {
@@ -80,33 +82,52 @@ function DomainCard({
       <TouchableOpacity
         activeOpacity={0.9}
         onPress={onToggle}
-        className={`h-40 rounded-2xl border px-4 py-3 justify-between ${
-          selected
-            ? "border-sky-400 bg-sky-900/40"
-            : "border-slate-700 bg-[#1B263B]"
-        }`}
+        style={{
+          height: 160,
+          borderRadius: 16,
+          borderWidth: 1,
+          borderColor: selected ? colors.accent : colors.border,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          justifyContent: "space-between",
+          backgroundColor: selected ? colors.accentLight : colors.surfaceSecondary,
+        }}
       >
         <View className="flex-row items-start justify-between">
-          <View className="h-9 w-9 items-center justify-center rounded-full bg-[#0D1B2A]">
-            <IconComp name={item.icon as any} size={20} color="#E0E1DD" />
+          <View
+            style={{
+              height: 36,
+              width: 36,
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: 9999,
+              backgroundColor: colors.primary,
+            }}
+          >
+            <IconComp name={item.icon as any} size={20} color={colors.textInverse} />
           </View>
           <View
-            className={`h-5 w-5 items-center justify-center rounded-full border ${
-              selected
-                ? "border-sky-400 bg-sky-400"
-                : "border-slate-600 bg-transparent"
-            }`}
+            style={{
+              height: 20,
+              width: 20,
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: 9999,
+              borderWidth: 1,
+              borderColor: selected ? colors.accent : colors.border,
+              backgroundColor: selected ? colors.accent : "transparent",
+            }}
           >
             {selected ? (
-              <Ionicons name="checkmark" size={14} color="#0D1B2A" />
+              <Ionicons name="checkmark" size={14} color={colors.textInverse} />
             ) : null}
           </View>
         </View>
         <View>
-          <Text className="text-sm font-semibold text-slate-50">
+          <Text style={{ fontSize: 14, fontWeight: "600", color: colors.textPrimary }}>
             {item.title}
           </Text>
-          <Text className="mt-1 text-xs leading-4 text-slate-300">
+          <Text style={{ marginTop: 4, fontSize: 12, lineHeight: 16, color: colors.textSecondary }}>
             {item.description}
           </Text>
         </View>
@@ -116,7 +137,9 @@ function DomainCard({
 }
 
 export default function DomainsScreen() {
+  const { colors } = useTheme();
   const router = useRouter();
+  // Multi-select: `selectedDomains` is string[] in the onboarding store (toggle per card).
   const { selectedDomains, toggleDomain, nextStep, setGoals } =
     useOnboardingStore();
 
@@ -128,12 +151,15 @@ export default function DomainsScreen() {
   }
 
   return (
-    <ScrollView className="flex-1 bg-[#0D1B2A]" contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={{ paddingBottom: 32 }}
+    >
       <View className="px-6 pt-8">
-        <Text className="text-xl font-semibold text-slate-50 mb-1">
+        <Text style={{ fontSize: 20, fontWeight: "600", color: colors.textPrimary, marginBottom: 4 }}>
           What would you like to improve?
         </Text>
-        <Text className="text-sm text-slate-300 mb-6">
+        <Text style={{ fontSize: 14, color: colors.textSecondary, marginBottom: 24 }}>
           Select all that apply. You can change this later.
         </Text>
       </View>
@@ -154,16 +180,18 @@ export default function DomainsScreen() {
         <TouchableOpacity
           disabled={!selectedDomains.length}
           onPress={onContinue}
-          className={`items-center rounded-full py-3 ${
-            selectedDomains.length
-              ? "bg-sky-500"
-              : "bg-slate-600/60"
-          }`}
+          style={{
+            alignItems: "center",
+            borderRadius: 9999,
+            paddingVertical: 12,
+            backgroundColor: selectedDomains.length ? colors.accent : colors.surfaceTertiary,
+          }}
         >
           <Text
-            className={`font-semibold ${
-              selectedDomains.length ? "text-slate-900" : "text-slate-400"
-            }`}
+            style={{
+              fontWeight: "600",
+              color: selectedDomains.length ? colors.textInverse : colors.textTertiary,
+            }}
           >
             Continue
           </Text>

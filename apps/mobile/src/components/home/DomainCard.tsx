@@ -1,7 +1,8 @@
-import React, { memo } from "react";
+import { memo, useMemo } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import SparkLine from "@/components/SparkLine";
+import { useTheme } from "@/theme/ThemeContext";
 
 type DomainKey = "health" | "finance" | "productivity" | "news";
 
@@ -12,13 +13,6 @@ type Props = {
   sparkData: number[];
   trend: "Better" | "Steady" | "Declining";
   onPress: () => void;
-};
-
-const DOMAIN_BG: Record<DomainKey, string> = {
-  health: "#D4EDDA",
-  finance: "#FFF3CD",
-  productivity: "#D6E4F7",
-  news: "#F3E5F5",
 };
 
 const DOMAIN_ICON: Record<DomainKey, string> = {
@@ -36,21 +30,32 @@ function DomainCardInner({
   trend,
   onPress,
 }: Props) {
-  const bg = DOMAIN_BG[domain];
+  const { colors } = useTheme();
+
+  const domainBg = useMemo(() => {
+    const map: Record<DomainKey, string> = {
+      health: colors.healthLight,
+      finance: colors.warningLight,
+      productivity: colors.productivityLight,
+      news: colors.newsLight,
+    };
+    return map[domain];
+  }, [colors, domain]);
+
   const icon = DOMAIN_ICON[domain];
 
-  let trendBg = "#E9ECEF";
-  let trendText = "#444444";
-  if (trend === "Better") {
-    trendBg = "#D4EDDA";
-    trendText = "#1A4731";
-  } else if (trend === "Steady") {
-    trendBg = "#FFF3CD";
-    trendText = "#7B5200";
-  } else if (trend === "Declining") {
-    trendBg = "#FDECEA";
-    trendText = "#7B1D1D";
-  }
+  const trendStyle = useMemo(() => {
+    if (trend === "Better") {
+      return { bg: colors.successLight, text: colors.success };
+    }
+    if (trend === "Steady") {
+      return { bg: colors.warningLight, text: colors.warning };
+    }
+    if (trend === "Declining") {
+      return { bg: colors.errorLight, text: colors.error };
+    }
+    return { bg: colors.surfaceTertiary, text: colors.textSecondary };
+  }, [colors, trend]);
 
   return (
     <TouchableOpacity
@@ -61,39 +66,59 @@ function DomainCardInner({
         height: 200,
         marginRight: 12,
         borderRadius: 24,
-        backgroundColor: bg,
+        backgroundColor: domainBg,
         paddingHorizontal: 12,
         paddingVertical: 10,
       }}
     >
       <View className="flex-row items-center justify-between">
-        <Ionicons name={icon as any} size={24} color="#0D1B2A" />
+        <Ionicons name={icon as any} size={24} color={colors.textPrimary} />
       </View>
       <View className="mt-2">
-        <Text className="text-[13px] font-semibold text-[#1F2933] capitalize">
+        <Text
+          style={{
+            fontSize: 13,
+            fontWeight: "600",
+            color: colors.textPrimary,
+            textTransform: "capitalize",
+          }}
+        >
           {domain}
         </Text>
-        <Text className="mt-1 text-[24px] font-bold text-[#0D1B2A]">
+        <Text
+          style={{
+            marginTop: 4,
+            fontSize: 24,
+            fontWeight: "700",
+            color: colors.textPrimary,
+          }}
+        >
           {primaryStat}
         </Text>
-        <Text className="mt-1 text-[12px] text-[#4B5563]">
+        <Text
+          style={{
+            marginTop: 4,
+            fontSize: 12,
+            color: colors.textSecondary,
+          }}
+        >
           {primaryLabel}
         </Text>
       </View>
       <View className="mt-auto">
         <SparkLine
           data={sparkData}
-          color="#1B4F8A"
+          color={colors.primaryLight}
           width={130}
           height={40}
         />
         <View
           className="mt-1 self-start rounded-full px-2 py-0.5"
-          style={{ backgroundColor: trendBg }}
+          style={{ backgroundColor: trendStyle.bg }}
         >
           <Text
             className="text-[11px] font-semibold"
-            style={{ color: trendText }}
+            style={{ color: trendStyle.text }}
           >
             {trend}
           </Text>
@@ -115,4 +140,3 @@ const DomainCard = memo(
 );
 
 export default DomainCard;
-

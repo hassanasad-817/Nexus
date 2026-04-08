@@ -2,7 +2,6 @@ import { Router, Request, Response } from "express";
 import { z } from "zod";
 import rateLimit from "express-rate-limit";
 import { requireAuth } from "../middleware/auth.js";
-import { validate } from "../middleware/validate.js";
 import { pg } from "../config/db.js";
 import { AiMemory } from "../config/models.js";
 import { processMessage } from "./agent.service.js";
@@ -25,7 +24,8 @@ const historyQuerySchema = z.object({
 const perUserLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 20,
-  keyGenerator: (req: Request) => req.userId ?? req.ip,
+  keyGenerator: (req: Request) =>
+    req.userId != null ? String(req.userId) : req.ip ?? "unknown",
   handler: (_req, res) => {
     res.status(429).json({
       error: "Too many requests to agent",

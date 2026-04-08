@@ -1,7 +1,9 @@
-import React from "react";
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { useEffect, useMemo } from "react";
 import { useSyncStatus } from "@/hooks/useSyncStatus";
+import { useAuthStore } from "@/store/auth.store";
+import { useTheme } from "@/theme/ThemeContext";
 
 const TAB_CONFIG = [
   { name: "index", title: "Home", icon: "home-outline", activeIcon: "home" },
@@ -12,16 +14,16 @@ const TAB_CONFIG = [
     activeIcon: "chatbubble",
   },
   {
+    name: "discover",
+    title: "Discover",
+    icon: "compass-outline",
+    activeIcon: "compass",
+  },
+  {
     name: "stats",
     title: "Stats",
     icon: "bar-chart-outline",
     activeIcon: "bar-chart",
-  },
-  {
-    name: "automations",
-    title: "Automations",
-    icon: "flash-outline",
-    activeIcon: "flash",
   },
   {
     name: "profile",
@@ -32,27 +34,53 @@ const TAB_CONFIG = [
 ] as const;
 
 export default function AppTabsLayout() {
+  const { user } = useAuthStore();
+
+  useEffect(() => {
+    if (!user) return;
+
+    if (user.active_domains?.includes("health")) {
+      void import("@/health/health.sync").then(({ syncHealthData }) => {
+        void syncHealthData();
+      });
+    }
+
+    if (user.active_domains?.includes("productivity")) {
+      void import("@/screentime/screen-time.sync").then(({ syncScreenTime }) => {
+        void syncScreenTime();
+      });
+    }
+
+    void import("@/location/location.service").then(({ startTracking }) => {
+      void startTracking();
+    });
+  }, [user?.id]);
+
   const syncStatus = useSyncStatus();
   const pending = syncStatus.pending;
+  const { colors } = useTheme();
 
-  return (
-    <Tabs
-      screenOptions={({ route }) => {
-        const tab = TAB_CONFIG.find((t) => t.name === route.name)!;
+  const screenOptions = useMemo(
+    () =>
+      ({ route }: { route: { name: string } }) => {
+        const tab = TAB_CONFIG.find((t) => t.name === route.name);
+        if (!tab) {
+          return { headerShown: false };
+        }
         return {
           headerShown: false,
           tabBarStyle: {
-            backgroundColor: "#0D1B2A",
-            borderTopColor: "#1B4F8A",
+            backgroundColor: colors.tabBar,
+            borderTopColor: colors.tabBarBorder,
             borderTopWidth: 1,
             height: 60,
             paddingBottom: 8,
             paddingTop: 4,
           },
-          tabBarActiveTintColor: "#4a9eed",
-          tabBarInactiveTintColor: "#6B7E9A",
-          tabBarLabelStyle: { fontSize: 11, fontWeight: "500" },
-          tabBarIcon: ({ color, focused }) => (
+          tabBarActiveTintColor: colors.tabBarActive,
+          tabBarInactiveTintColor: colors.tabBarInactive,
+          tabBarLabelStyle: { fontSize: 11, fontWeight: "500" as const },
+          tabBarIcon: ({ color, focused }: { color: string; focused: boolean }) => (
             <Ionicons
               name={
                 (focused ? tab.activeIcon : tab.icon) as keyof typeof Ionicons.glyphMap
@@ -62,11 +90,11 @@ export default function AppTabsLayout() {
             />
           ),
           tabBarBadge:
-            tab.name === "automations" && pending > 0 ? "" : undefined,
+            tab.name === "profile" && pending > 0 ? "" : undefined,
           tabBarBadgeStyle:
-            tab.name === "automations"
+            tab.name === "profile"
               ? {
-                  backgroundColor: "#f59e0b",
+                  backgroundColor: colors.warning,
                   minWidth: 8,
                   height: 8,
                   borderRadius: 4,
@@ -76,8 +104,15 @@ export default function AppTabsLayout() {
               : undefined,
           title: tab.title,
         };
-      }}
-    />
+      },
+    [colors, pending],
+  );
+
+  return (
+    <Tabs screenOptions={screenOptions}>
+      {/* Stack-style routes: registered but hidden from tab bar */}
+      <Tabs.Screen name="automations" options={{ href: null }} />
+      <Tabs.Screen name="places" options={{ href: null }} />
+    </Tabs>
   );
 }
-

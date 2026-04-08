@@ -78,7 +78,8 @@ CREATE TRIGGER goals_touch_updated_at
 
 CREATE INDEX idx_goals_user_id ON goals (user_id);
 CREATE INDEX idx_goals_domain ON goals (domain);
-CREATE INDEX idx_goals_active ON goals (user_id, deadline) WHERE (deadline IS NULL OR deadline >= current_date);
+-- Partial indexes cannot use current_date() — it is STABLE, not IMMUTABLE (PostgreSQL requirement).
+CREATE INDEX idx_goals_user_deadline ON goals (user_id, deadline);
 
 -- -----------------------------------------------------------------------------
 -- automations

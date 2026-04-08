@@ -1,6 +1,5 @@
-import React, { useCallback, useMemo, useState } from "react";
-import { View, Text, TouchableOpacity } from "react-native";
-import { FlashList } from "@shopify/flash-list";
+import { useCallback, useMemo, useState } from "react";
+import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useSmartQuery } from "@/api/query-client";
@@ -10,6 +9,7 @@ import SkeletonBox from "@/components/SkeletonBox";
 import AutomationCard from "@/components/automations/AutomationCard";
 import AutomationDetailSheet from "@/components/automations/AutomationDetailSheet";
 import { showToast } from "@/components/Toast";
+import { useTheme } from "@/theme/ThemeContext";
 
 type Automation = {
   id: string;
@@ -32,6 +32,7 @@ type AutomationsResponse = {
 
 export default function AutomationsScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [selectedAutomation, setSelectedAutomation] = useState<Automation | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -154,13 +155,13 @@ export default function AutomationsScreen() {
   };
 
   return (
-    <View className="flex-1 bg-[#0D1B2A]">
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View className="flex-row items-center justify-between px-4 pt-10 pb-2">
         <View>
-          <Text className="text-lg font-semibold text-slate-50">
+          <Text style={{ fontSize: 18, fontWeight: "600", color: colors.textPrimary }}>
             Automations
           </Text>
-          <Text className="text-xs text-slate-400">
+          <Text style={{ fontSize: 12, color: colors.textSecondary }}>
             {activeCount} active
           </Text>
         </View>
@@ -172,7 +173,7 @@ export default function AutomationsScreen() {
           <Ionicons
             name="add-circle-outline"
             size={28}
-            color="#e5e7eb"
+            color={colors.textPrimary}
           />
         </TouchableOpacity>
       </View>
@@ -188,44 +189,46 @@ export default function AutomationsScreen() {
           </View>
         </View>
       ) : (
-        <FlashList
-          data={automations}
-          keyExtractor={(item) => item.id}
-          estimatedItemSize={100}
+        <ScrollView
+          style={{ flex: 1 }}
           contentContainerStyle={{ paddingBottom: 24, paddingTop: 8 }}
-          renderItem={({ item }) => (
-            <AutomationCard
-              {...item}
-              onToggle={handleToggle}
-              onPress={handlePress}
-              onDelete={handleDelete}
-            />
-          )}
-          ListEmptyComponent={
+          keyboardShouldPersistTaps="handled"
+        >
+          {automations.length === 0 ? (
             <View className="mt-10 items-center px-8">
               <Ionicons
                 name="calendar-outline"
                 size={32}
-                color="#9CA3AF"
+                color={colors.textTertiary}
               />
-              <Text className="mt-2 text-sm font-semibold text-slate-100">
+              <Text style={{ marginTop: 8, fontSize: 14, fontWeight: "600", color: colors.textPrimary }}>
                 No automations yet
               </Text>
-              <Text className="mt-1 text-xs text-slate-400 text-center">
+              <Text style={{ marginTop: 4, fontSize: 12, color: colors.textSecondary, textAlign: "center" }}>
                 Ask the assistant to create recurring briefings, reminders, and
                 nudges. They will appear here once configured.
               </Text>
               <TouchableOpacity
                 onPress={() => router.push("/(app)/chat")}
-                className="mt-3 rounded-full bg-sky-500 px-4 py-2"
+                style={{ marginTop: 12, borderRadius: 9999, backgroundColor: colors.accent, paddingHorizontal: 16, paddingVertical: 8 }}
               >
-                <Text className="text-xs font-semibold text-slate-900">
+                <Text style={{ fontSize: 12, fontWeight: "600", color: colors.textInverse }}>
                   Open chat
                 </Text>
               </TouchableOpacity>
             </View>
-          }
-        />
+          ) : (
+            automations.map((item) => (
+              <AutomationCard
+                key={item.id}
+                {...item}
+                onToggle={handleToggle}
+                onPress={handlePress}
+                onDelete={handleDelete}
+              />
+            ))
+          )}
+        </ScrollView>
       )}
 
       {sheetOpen && selectedAutomation && (
@@ -244,4 +247,3 @@ export default function AutomationsScreen() {
     </View>
   );
 }
-

@@ -1,6 +1,7 @@
-import React, { memo, useEffect, useRef } from "react";
-import { View, Text, Animated } from "react-native";
+import { memo, useEffect, useRef, useMemo } from "react";
+import { View, Text, Animated, StyleSheet } from "react-native";
 import { formatCurrency } from "@/utils/currency";
+import { useTheme } from "@/theme/ThemeContext";
 
 type Props = {
   current: number;
@@ -21,6 +22,7 @@ function isOnTrack(current: number, target: number, deadline: string | null): bo
 }
 
 function SavingsProgressInner({ current, target, deadline, currency }: Props) {
+  const { colors } = useTheme();
   const progress = target > 0 ? Math.min(current / target, 1) : 0;
   const anim = useRef(new Animated.Value(0)).current;
 
@@ -39,7 +41,7 @@ function SavingsProgressInner({ current, target, deadline, currency }: Props) {
 
   const onTrack = isOnTrack(current, target, deadline);
   const statusText = onTrack ? "On track" : "Behind schedule";
-  const statusColor = onTrack ? "#16a34a" : "#dc2626";
+  const statusColor = onTrack ? colors.success : colors.error;
 
   const daysRemaining = (() => {
     if (!deadline) return null;
@@ -51,35 +53,62 @@ function SavingsProgressInner({ current, target, deadline, currency }: Props) {
     );
   })();
 
-  return (
-    <View className="mt-3 rounded-2xl bg-white px-4 py-3 shadow-sm">
-      <Text className="mb-1 text-sm font-semibold text-[#0D1B2A]">
-        Savings goal
-      </Text>
-      <View
-        style={{
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        card: {
+          marginTop: 12,
+          borderRadius: 16,
+          backgroundColor: colors.surface,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          shadowColor: "#000",
+          shadowOpacity: 0.06,
+          shadowRadius: 8,
+          shadowOffset: { width: 0, height: 2 },
+          elevation: 2,
+        },
+        title: {
+          marginBottom: 4,
+          fontSize: 14,
+          fontWeight: "600",
+          color: colors.textPrimary,
+        },
+        track: {
           height: 12,
           borderRadius: 6,
-          backgroundColor: "#E9ECEF",
+          backgroundColor: colors.surfaceTertiary,
           overflow: "hidden",
-        }}
-      >
+        },
+        fill: {
+          height: 12,
+          borderRadius: 6,
+          backgroundColor: colors.success,
+        },
+      }),
+    [colors],
+  );
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.title}>Savings goal</Text>
+      <View style={styles.track}>
         <Animated.View
-          style={{
-            height: 12,
-            borderRadius: 6,
-            backgroundColor: "#22c55e",
-            width,
-          }}
+          style={[
+            styles.fill,
+            {
+              width,
+            },
+          ]}
         />
       </View>
       <View className="mt-2 flex-row justify-between">
-        <Text className="text-xs text-slate-600">
+        <Text style={{ fontSize: 12, color: colors.textSecondary }}>
           {formatCurrency(current, currency)} of{" "}
           {formatCurrency(target, currency)}
         </Text>
         {daysRemaining != null && (
-          <Text className="text-xs text-slate-500">
+          <Text style={{ fontSize: 12, color: colors.textTertiary }}>
             {daysRemaining} days left
           </Text>
         )}
@@ -97,4 +126,3 @@ function SavingsProgressInner({ current, target, deadline, currency }: Props) {
 const SavingsProgress = memo(SavingsProgressInner);
 
 export default SavingsProgress;
-

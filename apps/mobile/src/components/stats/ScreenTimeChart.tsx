@@ -1,13 +1,8 @@
-import React, { memo } from "react";
-import { View, Text, Platform } from "react-native";
-import {
-  VictoryChart,
-  VictoryBar,
-  VictoryAxis,
-  VictoryStack,
-  VictoryGroup,
-} from "victory-native";
-import type { ScreenTimeDaily } from "shared-types";
+import { memo, useMemo } from "react";
+import { View, Text, Platform, StyleSheet } from "react-native";
+import { CartesianChart, Bar, StackedBar } from "victory-native";
+import type { ScreenTimeDaily } from "@/types";
+import { useTheme } from "@/theme/ThemeContext";
 
 type Props = {
   screenTimeData: ScreenTimeDaily[];
@@ -15,69 +10,62 @@ type Props = {
 };
 
 function ScreenTimeChartInner({ screenTimeData }: Props) {
+  const { colors } = useTheme();
   const width = 320;
   const isAndroid = Platform.OS === "android";
 
   const hasSocial = screenTimeData.some(
-    (d: any) => Number(d.social_minutes ?? 0) > 0,
+    (d) => Number((d as ScreenTimeDaily).social_minutes ?? 0) > 0,
   );
 
-  if (isAndroid && hasSocial) {
-    const social = screenTimeData.map((d: any) => ({
+  const stackedData = useMemo(() => {
+    return screenTimeData.map((d: any) => ({
       x: d.stat_date,
-      y: (d.social_minutes ?? 0) / 60,
+      social: (d.social_minutes ?? 0) / 60,
+      entertainment: (d.entertainment_minutes ?? 0) / 60,
+      productivity: (d.productivity_minutes ?? 0) / 60,
     }));
-    const entertainment = screenTimeData.map((d: any) => ({
-      x: d.stat_date,
-      y: (d.entertainment_minutes ?? 0) / 60,
-    }));
-    const productivity = screenTimeData.map((d: any) => ({
-      x: d.stat_date,
-      y: (d.productivity_minutes ?? 0) / 60,
-    }));
+  }, [screenTimeData]);
 
+  const totalData = useMemo(() => {
+    return screenTimeData.map((d: ScreenTimeDaily & { total_minutes?: number }) => ({
+      x: d.stat_date,
+      total:
+        Number(d.total_minutes ?? d.total_screen_minutes ?? 0) / 60,
+    }));
+  }, [screenTimeData]);
+
+  const labelStyle = useMemo(
+    () => [styles.label, { color: colors.textPrimary }],
+    [colors.textPrimary],
+  );
+
+  if (isAndroid && hasSocial && stackedData.length) {
     return (
       <View className="mt-3">
-        <Text className="mb-1 text-sm font-semibold text-[#0D1B2A]">
-          Screen time by category (hours)
-        </Text>
-        <VictoryChart
-          width={width}
-          height={220}
-          padding={{ top: 10, bottom: 40, left: 50, right: 20 }}
-        >
-          <VictoryAxis
-            tickFormat={() => ""}
-            style={{
-              axis: { stroke: "#D1D5DB" },
-            }}
-          />
-          <VictoryAxis
-            dependentAxis
-            tickFormat={(v) => `${v}h`}
-            style={{
-              axis: { stroke: "#D1D5DB" },
-              grid: { stroke: "#E5E7EB", strokeDasharray: "4,4" },
-              tickLabels: { fontSize: 9, fill: "#6B7280" },
-            }}
-          />
-          <VictoryStack>
-            <VictoryBar
-              data={social}
-              style={{ data: { fill: "#ef4444" } }}
-            />
-            <VictoryBar
-              data={entertainment}
-              style={{ data: { fill: "#f59e0b" } }}
-            />
-            <VictoryBar
-              data={productivity}
-              style={{ data: { fill: "#22c55e" } }}
-            />
-          </VictoryStack>
-        </VictoryChart>
+        <Text style={labelStyle}>Screen time by category (hours)</Text>
+        <View style={{ width, height: 220 }}>
+          <CartesianChart
+            data={stackedData}
+            xKey="x"
+            yKeys={["social", "entertainment", "productivity"]}
+            padding={{ top: 10, bottom: 28, left: 8, right: 8 }}
+          >
+            {({ points, chartBounds }) => (
+              <StackedBar
+                points={[
+                  points.social,
+                  points.entertainment,
+                  points.productivity,
+                ]}
+                chartBounds={chartBounds}
+                colors={[colors.error, colors.warning, colors.success]}
+              />
+            )}
+          </CartesianChart>
+        </View>
         <View className="mt-1">
-          <Text className="text-[11px] text-slate-500">
+          <Text style={{ fontSize: 11, color: colors.textSecondary }}>
             Enable Usage Access in Settings to see per-app breakdown.
           </Text>
         </View>
@@ -85,54 +73,59 @@ function ScreenTimeChartInner({ screenTimeData }: Props) {
     );
   }
 
-  const total = screenTimeData.map((d: any) => ({
-    x: d.stat_date,
-    y: (d.total_minutes ?? 0) / 60,
-  }));
-
   const noteText =
     Platform.OS === "android"
       ? "Enable Usage Access in Settings to see per-app breakdown."
       : "Per-app breakdown is only available on Android.";
 
+  if (!totalData.length) {
+    return (
+      <View className="mt-3">
+        <Text style={labelStyle}>Total screen time (hours)</Text>
+        <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+          No screen time data yet.
+        </Text>
+        <Text style={{ marginTop: 4, fontSize: 11, color: colors.textSecondary }}>
+          {noteText}
+        </Text>
+      </View>
+    );
+  }
+
   return (
     <View className="mt-3">
-      <Text className="mb-1 text-sm font-semibold text-[#0D1B2A]">
-        Total screen time (hours)
-      </Text>
-      <VictoryChart
-        width={320}
-        height={220}
-        padding={{ top: 10, bottom: 40, left: 50, right: 20 }}
-      >
-        <VictoryAxis
-          tickFormat={() => ""}
-          style={{
-            axis: { stroke: "#D1D5DB" },
-          }}
-        />
-        <VictoryAxis
-          dependentAxis
-          tickFormat={(v) => `${v}h`}
-          style={{
-            axis: { stroke: "#D1D5DB" },
-            grid: { stroke: "#E5E7EB", strokeDasharray: "4,4" },
-            tickLabels: { fontSize: 9, fill: "#6B7280" },
-          }}
-        />
-        <VictoryBar
-          data={total}
-          style={{ data: { fill: "#4b6cb7" } }}
-        />
-      </VictoryChart>
-      <Text className="mt-1 text-[11px] text-slate-500">
+      <Text style={labelStyle}>Total screen time (hours)</Text>
+      <View style={{ width: 320, height: 220 }}>
+        <CartesianChart
+          data={totalData}
+          xKey="x"
+          yKeys={["total"]}
+          padding={{ top: 10, bottom: 28, left: 8, right: 8 }}
+        >
+          {({ points, chartBounds }) => (
+            <Bar
+              points={points.total}
+              chartBounds={chartBounds}
+              color={colors.primaryLight}
+            />
+          )}
+        </CartesianChart>
+      </View>
+      <Text style={{ marginTop: 4, fontSize: 11, color: colors.textSecondary }}>
         {noteText}
       </Text>
     </View>
   );
 }
 
+const styles = StyleSheet.create({
+  label: {
+    marginBottom: 4,
+    fontSize: 14,
+    fontWeight: "600",
+  },
+});
+
 const ScreenTimeChart = memo(ScreenTimeChartInner);
 
 export default ScreenTimeChart;
-

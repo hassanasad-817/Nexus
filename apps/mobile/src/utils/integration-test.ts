@@ -1,6 +1,6 @@
 import axios from "axios";
-import { MMKV } from "react-native-mmkv";
 import { env } from "@/config/env";
+import { getMMKVStorage } from "@/utils/mmkv";
 import { _getStorageInstance as getSyncStorage, getQueueStatus } from "@/sync/queue";
 
 const API_BASE = env.apiUrl;
@@ -18,7 +18,7 @@ function log(result: TestResult) {
 
 async function testFlowA(): Promise<TestResult> {
   try {
-    const authStorage = new MMKV();
+    const authStorage = getMMKVStorage();
     const access = authStorage.getString("auth:access_token");
     if (!access) {
       return {
@@ -54,7 +54,7 @@ async function testFlowA(): Promise<TestResult> {
 
 async function testFlowB(): Promise<TestResult> {
   try {
-    const authStorage = new MMKV();
+    const authStorage = getMMKVStorage();
     const access = authStorage.getString("auth:access_token");
     if (!access) {
       return {
@@ -101,7 +101,7 @@ async function testFlowB(): Promise<TestResult> {
 
 async function testFlowC(): Promise<TestResult> {
   try {
-    const authStorage = new MMKV();
+    const authStorage = getMMKVStorage();
     const access = authStorage.getString("auth:access_token");
     if (!access) {
       return {
@@ -133,7 +133,7 @@ async function testFlowC(): Promise<TestResult> {
 
 async function testFlowD(): Promise<TestResult> {
   try {
-    const authStorage = new MMKV();
+    const authStorage = getMMKVStorage();
     const access = authStorage.getString("auth:access_token");
     if (!access) {
       return {
@@ -231,7 +231,7 @@ async function testFlowE(): Promise<TestResult> {
 
 async function testFlowF(): Promise<TestResult> {
   try {
-    const authStorage = new MMKV();
+    const authStorage = getMMKVStorage();
     const access = authStorage.getString("auth:access_token");
     if (!access) {
       return {

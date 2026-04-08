@@ -1,9 +1,23 @@
 import { Router, Request, Response } from "express";
-import { Anthropic } from "@anthropic-ai/sdk";
 import { pg, redis } from "../config/db.js";
+import { generateGeminiText } from "../lib/gemini.js";
 import { requireAuth } from "../middleware/auth.js";
 
 const router = Router();
+
+async function getUserDailyBudget(userId: string): Promise<number> {
+  const res = await pg.query(
+    `SELECT target_value FROM goals
+     WHERE user_id = $1
+       AND domain = 'finance'
+       AND LOWER(unit) IN ('usd', 'pkr', 'gbp', 'eur', 'monthly_budget')
+       AND is_completed = false
+     ORDER BY created_at DESC LIMIT 1`,
+    [userId],
+  );
+  const monthlyBudget = Number(res.rows[0]?.target_value ?? 0);
+  return monthlyBudget > 0 ? monthlyBudget / 30 : 100; // fallback to 100/day
+}
 
 function computeHealthScore(sleepMinutes: number, steps: number): number {
   const sleepTarget = 8 * 60;
@@ -37,19 +51,24 @@ router.get(
   async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "public, max-age=60");
     const userId = req.userId!;
-    const profileResult = await pg.query(
-      `
+    const [
+      profileResult,
+      todayStats,
+      lastSuggestion,
+      automationsCountRes,
+      notificationLogRes,
+      automationsListRes,
+    ] = await Promise.all([
+      pg.query(
+        `
       SELECT name, active_domain
       FROM users
       WHERE id = $1
       `,
-      [userId],
-    );
-    const profile = profileResult.rows[0];
-    const name = profile?.name ?? "there";
-
-    const todayStats = await pg.query(
-      `
+        [userId],
+      ),
+      pg.query(
+        `
       SELECT
         (stats->>'sleep_minutes')::int AS sleep_minutes,
         (stats->>'step_count')::int AS step_count,
@@ -59,8 +78,59 @@ router.get(
       FROM user_daily_stats
       WHERE user_id = $1 AND stat_date = CURRENT_DATE
       `,
-      [userId],
-    );
+        [userId],
+      ),
+      pg.query(
+        `
+      SELECT COALESCE(
+        payload->>'content',
+        payload->>'text',
+        payload->>'suggestion',
+        payload->>'message'
+      ) AS content
+      FROM ios_screen_events
+      WHERE user_id = $1 AND event_type = 'agent_suggestion'
+      ORDER BY recorded_at DESC
+      LIMIT 1
+      `,
+        [userId],
+      ),
+      pg.query(
+        `
+      SELECT COUNT(*) AS pending
+      FROM automations
+      WHERE user_id = $1 AND is_active = true
+      `,
+        [userId],
+      ),
+      pg.query(
+        `
+      SELECT id, title, body, created_at AS delivered_at
+      FROM notification_log
+      WHERE user_id = $1
+        AND created_at >= CURRENT_DATE
+        AND created_at < CURRENT_DATE + INTERVAL '1 day'
+      ORDER BY created_at DESC
+      LIMIT 20
+      `,
+        [userId],
+      ),
+      pg.query(
+        `
+      SELECT id, name, type, schedule, action, is_active,
+             last_run_at, last_status AS last_run_status
+      FROM automations
+      WHERE user_id = $1
+        AND is_active = true
+      ORDER BY created_at DESC
+      LIMIT 10
+      `,
+        [userId],
+      ),
+    ]);
+
+    const profile = profileResult.rows[0];
+    const name = profile?.name ?? "there";
 
     const row = todayStats.rows[0] ?? {};
     const sleepMinutes = row.sleep_minutes ?? 0;
@@ -70,37 +140,51 @@ router.get(
     const screenTime = row.screen_time_minutes ?? 0;
 
     const healthScore = computeHealthScore(sleepMinutes, steps);
-    const financeScore = computeFinanceScore(spending, 100); // simple default budget
+    const dailyBudget = await getUserDailyBudget(userId);
+    const financeScore = computeFinanceScore(spending, dailyBudget);
     const productivityScore = computeProductivityScore(deepWork, 120, screenTime);
 
     const lifeScore = Math.round(
       healthScore * 0.4 + financeScore * 0.2 + productivityScore * 0.4,
     );
 
-    const lastSuggestion = await pg.query(
-      `
-      SELECT content
-      FROM ios_screen_events
-      WHERE user_id = $1 AND event_type = 'agent_suggestion'
-      ORDER BY recorded_at DESC
-      LIMIT 1
-      `,
-      [userId],
-    );
-
     const aiSuggestion =
       lastSuggestion.rows[0]?.content ??
       "Ask me how your week is going across health, finances, and focus.";
 
-    const automations = await pg.query(
-      `
-      SELECT COUNT(*) AS pending
-      FROM automations
-      WHERE user_id = $1 AND is_active = true
-      `,
-      [userId],
+    const pendingAutomationsToday = Number(
+      automationsCountRes.rows[0]?.pending ?? 0,
     );
-    const pendingAutomationsToday = Number(automations.rows[0]?.pending ?? 0);
+
+    const automations = automationsListRes.rows.map((r: any) => {
+      const status = r.last_run_status as string | null;
+      const last_run_status =
+        status === "success" || status === "failed" || status === "skipped"
+          ? status
+          : null;
+      return {
+        id: r.id,
+        name: r.name,
+        type: r.type,
+        schedule: r.schedule ?? null,
+        action: r.action ?? null,
+        is_active: r.is_active,
+        last_run_at: r.last_run_at,
+        last_run_status,
+        action_type: r.action ?? "",
+        schedule_human: null,
+      };
+    });
+
+    const notification_log = notificationLogRes.rows.map((r: any) => ({
+      id: r.id,
+      title: r.title,
+      body: r.body ?? null,
+      delivered_at:
+        r.delivered_at instanceof Date
+          ? r.delivered_at.toISOString()
+          : String(r.delivered_at),
+    }));
 
     res.json({
       greeting: `Good morning, ${name}`,
@@ -123,6 +207,8 @@ router.get(
       },
       ai_suggestion: aiSuggestion,
       pending_automations_today: pendingAutomationsToday,
+      automations,
+      notification_log,
     });
   },
 );
@@ -188,11 +274,11 @@ router.get(
         `
         SELECT
           category,
-          SUM(ABS(amount)) AS total,
-          MAX(currency) AS currency
+          (SUM(ABS(amount_cents))::numeric / 100) AS total,
+          NULL::text AS currency
         FROM spending_records
         WHERE user_id = $1
-          AND txn_date >= DATE_TRUNC('month', CURRENT_DATE)
+          AND recorded_at >= DATE_TRUNC('month', CURRENT_DATE)
         GROUP BY category
         ORDER BY total DESC
         `,
@@ -218,7 +304,8 @@ router.get(
     const screenTime = today.screen_time_minutes ?? 0;
 
     const healthScore = computeHealthScore(sleepMinutes, steps);
-    const financeScore = computeFinanceScore(spending, 100);
+    const dailyBudget = await getUserDailyBudget(userId);
+    const financeScore = computeFinanceScore(spending, dailyBudget);
     const productivityScore = computeProductivityScore(deepWork, 120, screenTime);
 
     const total = Math.round(
@@ -277,10 +364,6 @@ router.get(
       return;
     }
 
-    const anthropic = new Anthropic({
-      apiKey: process.env.ANTHROPIC_API_KEY ?? "",
-    });
-
     const prompt = `
 You are an assistant writing a weekly life review for a user.
 
@@ -295,24 +378,19 @@ Write exactly 3 short paragraphs of plain English:
 3) Concrete suggestions for next week
 `;
 
-    const response = await anthropic.messages.create({
-      model: "claude-3-5-sonnet-20250514",
-      max_tokens: 800,
-      system: "You write concise, encouraging weekly reviews.",
-      messages: [
-        {
-          role: "user",
-          content: [{ type: "text", text: prompt }],
-        },
-      ],
-    });
-
-    const textBlock = response.content.find(
-      (b) => b.type === "text",
-    ) as Anthropic.Messages.TextBlock | undefined;
-    const review =
-      textBlock?.text ??
-      "This week summary is unavailable due to a parsing issue.";
+    let review: string;
+    try {
+      review = await generateGeminiText({
+        system: "You write concise, encouraging weekly reviews.",
+        user: prompt,
+        maxOutputTokens: 800,
+      });
+    } catch {
+      review = "This week summary is unavailable due to a parsing issue.";
+    }
+    if (!review) {
+      review = "This week summary is unavailable due to a parsing issue.";
+    }
 
     await redis.set(cacheKey, review, "EX", 60 * 60 * 24);
 

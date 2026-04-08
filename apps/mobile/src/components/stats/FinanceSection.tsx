@@ -1,8 +1,9 @@
-import React, { memo, useMemo } from "react";
-import { View, Text } from "react-native";
-import type { UserWeeklyStats, Goal } from "shared-types";
+import { memo, useMemo } from "react";
+import { View, Text, StyleSheet } from "react-native";
+import type { UserWeeklyStats, Goal } from "@/types";
 import SpendingDonut from "./SpendingDonut";
 import SavingsProgress from "./SavingsProgress";
+import { useTheme } from "@/theme/ThemeContext";
 
 type Category = {
   category: string;
@@ -17,6 +18,7 @@ type Props = {
 };
 
 function FinanceSectionInner({ categories, goals }: Props) {
+  const { colors } = useTheme();
   const financeGoal = useMemo(
     () =>
       goals.find(
@@ -27,11 +29,29 @@ function FinanceSectionInner({ categories, goals }: Props) {
 
   const currency = categories[0]?.currency ?? undefined;
 
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        section: {
+          marginBottom: 20,
+          borderRadius: 24,
+          backgroundColor: colors.surfaceSecondary,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+        },
+        title: {
+          marginBottom: 8,
+          fontSize: 16,
+          fontWeight: "600",
+          color: colors.textPrimary,
+        },
+      }),
+    [colors],
+  );
+
   return (
-    <View className="mb-5 rounded-3xl bg-[#F9FAFB] px-4 py-3">
-      <Text className="mb-2 text-base font-semibold text-[#0D1B2A]">
-        Finance
-      </Text>
+    <View style={styles.section}>
+      <Text style={styles.title}>Finance</Text>
       <SpendingDonut categories={categories} />
       {financeGoal && financeGoal.target_value !== null && (
         <SavingsProgress
@@ -48,4 +68,3 @@ function FinanceSectionInner({ categories, goals }: Props) {
 const FinanceSection = memo(FinanceSectionInner);
 
 export default FinanceSection;
-

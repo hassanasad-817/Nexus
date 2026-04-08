@@ -1,10 +1,16 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   View,
   Text,
   ScrollView,
   RefreshControl,
   Animated,
+  TouchableOpacity,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Platform } from "react-native";
@@ -15,6 +21,7 @@ import SkeletonBox from "@/components/SkeletonBox";
 import HealthSection from "@/components/stats/HealthSection";
 import FinanceSection from "@/components/stats/FinanceSection";
 import ProductivitySection from "@/components/stats/ProductivitySection";
+import { useTheme } from "@/theme/ThemeContext";
 
 type StatsResponse = {
   life_score: number;
@@ -44,9 +51,10 @@ const CollapsibleSection = ({
   title: string;
   domain: string;
   icon: string;
-  children: React.ReactNode;
+  children: ReactNode;
   onLayoutSection: (domain: string, y: number) => void;
 }) => {
+  const { colors } = useTheme();
   const [open, setOpen] = useState(true);
   const [contentHeight, setContentHeight] = useState(0);
   const animHeight = useRef(new Animated.Value(1)).current;
@@ -94,25 +102,58 @@ const CollapsibleSection = ({
         onLayoutSection(domain, e.nativeEvent.layout.y);
       }}
     >
-      <Text className="mt-4 mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <Text
+        style={{
+          marginTop: 16,
+          marginBottom: 4,
+          fontSize: 12,
+          fontWeight: "600",
+          textTransform: "uppercase",
+          letterSpacing: 0.5,
+          color: colors.textSecondary,
+        }}
+      >
         {title}
       </Text>
       <Animated.View>
         <View>
           <Animated.View>
-            <View
-              className="mb-2 flex-row items-center justify-between rounded-2xl bg-white px-3 py-2 shadow-sm"
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={toggle}
+              style={{
+                marginBottom: 8,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                borderRadius: 16,
+                backgroundColor: colors.surface,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: 1 },
+                shadowOpacity: 0.06,
+                shadowRadius: 2,
+                elevation: 1,
+              }}
             >
               <View className="flex-row items-center">
-                <Ionicons name={icon as any} size={22} color="#0D1B2A" />
-                <Text className="ml-2 text-sm font-semibold text-[#0D1B2A]">
+                <Ionicons name={icon as any} size={22} color={colors.textPrimary} />
+                <Text
+                  style={{
+                    marginLeft: 8,
+                    fontSize: 14,
+                    fontWeight: "600",
+                    color: colors.textPrimary,
+                  }}
+                >
                   {title}
                 </Text>
               </View>
               <Animated.View style={chevronStyle}>
-                <Ionicons name="chevron-down" size={20} color="#888" />
+                <Ionicons name="chevron-down" size={20} color={colors.textTertiary} />
               </Animated.View>
-            </View>
+            </TouchableOpacity>
           </Animated.View>
         </View>
       </Animated.View>
@@ -128,6 +169,7 @@ const CollapsibleSection = ({
 };
 
 export default function StatsScreen() {
+  const { colors } = useTheme();
   const { user } = useAuthStore();
   const scrollRef = useRef<ScrollView | null>(null);
   const sectionRefs = useRef<Record<string, number>>({});
@@ -173,7 +215,7 @@ export default function StatsScreen() {
   if (isLoading || !data) {
     return (
       <ScrollView
-        className="flex-1 bg-[#0D1B2A]"
+        style={{ flex: 1, backgroundColor: colors.background }}
         contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
       >
         <SkeletonBox width="60%" height={20} />
@@ -196,11 +238,15 @@ export default function StatsScreen() {
   const pills = ["All", ...activeDomains];
 
   return (
-    <View className="flex-1 bg-[#0D1B2A]">
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
         ref={scrollRef}
         refreshControl={
-          <RefreshControl refreshing={false} onRefresh={onRefresh} />
+          <RefreshControl
+            refreshing={false}
+            onRefresh={onRefresh}
+            tintColor={colors.accent}
+          />
         }
         contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
       >
@@ -217,11 +263,18 @@ export default function StatsScreen() {
                   setSelectedDomain(key);
                   scrollToDomain(key);
                 }}
-                className={`mr-2 rounded-full border px-3 py-1 text-xs ${
-                  active
-                    ? "border-[#0D1B2A] bg-[#0D1B2A] text-white"
-                    : "border-[#0D1B2A] text-[#0D1B2A]"
-                }`}
+                style={{
+                  marginRight: 8,
+                  borderRadius: 9999,
+                  borderWidth: 1,
+                  borderColor: colors.primary,
+                  paddingHorizontal: 12,
+                  paddingVertical: 4,
+                  fontSize: 12,
+                  overflow: "hidden",
+                  backgroundColor: active ? colors.primary : "transparent",
+                  color: active ? colors.textInverse : colors.primary,
+                }}
               >
                 {d}
               </Text>

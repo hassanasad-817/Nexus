@@ -139,7 +139,7 @@ export async function fetchMemories(userId: string): Promise<MemoryRow[]> {
 
 export async function fetchAutomations(userId: string): Promise<AutomationRow[]> {
   const res = await pg.query(
-    `SELECT id, name, type, schedule, action, is_active, last_run_at, last_run_status
+    `SELECT id, name, type, schedule, action, is_active, last_run_at, last_status AS last_run_status
      FROM automations
      WHERE user_id = $1 AND is_active = true
      ORDER BY created_at DESC`,
@@ -172,14 +172,14 @@ export async function fetchDailyStats(userId: string): Promise<DailyStatsRow[]> 
      ORDER BY stat_date DESC`,
     [userId]
   );
-  return res.rows.map((r) => ({
-    stat_date: r.stat_date,
-    sleep_minutes: r.sleep_minutes,
-    workout_minutes: r.workout_minutes,
-    deep_work_minutes: r.deep_work_minutes,
-    screen_time_minutes: r.screen_time_minutes,
-    step_count: r.step_count,
-    spending_total: r.spending_total,
+  return res.rows.map((r: Record<string, unknown>) => ({
+    stat_date: r.stat_date as string,
+    sleep_minutes: r.sleep_minutes as number | null,
+    workout_minutes: r.workout_minutes as number | null,
+    deep_work_minutes: r.deep_work_minutes as number | null,
+    screen_time_minutes: r.screen_time_minutes as number | null,
+    step_count: r.step_count as number | null,
+    spending_total: r.spending_total as number | null,
   })) as DailyStatsRow[];
 }
 

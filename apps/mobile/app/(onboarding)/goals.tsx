@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useState, useMemo } from "react";
 import { View, Text, TouchableOpacity, ScrollView, TextInput } from "react-native";
 import Animated, { FadeInUp } from "react-native-reanimated";
 import { useRouter } from "expo-router";
-import { useOnboardingStore, type Domain } from "@/store/onboarding.store";
+import { useOnboardingStore } from "@/store/onboarding.store";
+import { useTheme } from "@/theme/ThemeContext";
 
 function Pill({
   label,
@@ -13,17 +14,25 @@ function Pill({
   selected: boolean;
   onPress: () => void;
 }) {
+  const { colors } = useTheme();
   return (
     <TouchableOpacity
       onPress={onPress}
-      className={`mr-2 mb-2 rounded-full px-3 py-1.5 ${
-        selected ? "bg-sky-500" : "bg-[#1B263B]"
-      }`}
+      style={{
+        marginRight: 8,
+        marginBottom: 8,
+        borderRadius: 9999,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        backgroundColor: selected ? colors.accent : colors.surfaceSecondary,
+      }}
     >
       <Text
-        className={`text-xs ${
-          selected ? "text-slate-900 font-semibold" : "text-slate-100"
-        }`}
+        style={{
+          fontSize: 12,
+          fontWeight: selected ? "600" : "400",
+          color: selected ? colors.textInverse : colors.textPrimary,
+        }}
       >
         {label}
       </Text>
@@ -61,6 +70,7 @@ const NEWS_TOPICS = [
 ];
 
 export default function GoalsScreen() {
+  const { colors } = useTheme();
   const router = useRouter();
   const { selectedDomains, goals, setGoals, nextStep } = useOnboardingStore();
 
@@ -83,7 +93,23 @@ export default function GoalsScreen() {
     goals.newsTopics ?? [],
   );
 
+  const [heightMetric, setHeightMetric] = useState(true);
+  const [heightCmStr, setHeightCmStr] = useState(
+    goals.height_cm != null ? String(goals.height_cm) : "",
+  );
+  const [heightFeetStr, setHeightFeetStr] = useState("");
+  const [heightInchesStr, setHeightInchesStr] = useState("");
+  const [weightMetric, setWeightMetric] = useState(true);
+  const [weightStr, setWeightStr] = useState(
+    goals.weight_kg != null ? String(goals.weight_kg) : "",
+  );
+
   const hasFinanceAmount = financePrimary === "Save a target amount";
+
+  const showHealth = selectedDomains.includes("health");
+  const showFinance = selectedDomains.includes("finance");
+  const showProductivity = selectedDomains.includes("productivity");
+  const showNews = selectedDomains.includes("news");
 
   function toggleTopic(topic: string) {
     setNewsTopics((prev) =>
@@ -91,7 +117,57 @@ export default function GoalsScreen() {
     );
   }
 
+  function parseHeightWeight(): { height_cm?: number; weight_kg?: number } {
+    let height_cm: number | undefined;
+    if (heightMetric) {
+      const v = parseFloat(heightCmStr.replace(",", "."));
+      if (!Number.isNaN(v) && v >= 50 && v <= 260) {
+        height_cm = Math.round(v * 10) / 10;
+      }
+    } else {
+      const ft = parseInt(heightFeetStr, 10);
+      const inch = parseFloat(heightInchesStr.replace(",", "."));
+      if (
+        !Number.isNaN(ft) &&
+        !Number.isNaN(inch) &&
+        ft >= 0 &&
+        ft <= 9 &&
+        inch >= 0 &&
+        inch < 12
+      ) {
+        const totalIn = ft * 12 + inch;
+        if (totalIn > 0) {
+          height_cm = Math.round(totalIn * 2.54 * 10) / 10;
+        }
+      }
+    }
+
+    let weight_kg: number | undefined;
+    const wTrim = weightStr.trim();
+    if (wTrim.length) {
+      const w = parseFloat(wTrim.replace(",", "."));
+      if (!Number.isNaN(w) && w > 0) {
+        weight_kg = weightMetric
+          ? Math.round(w * 10) / 10
+          : Math.round(w * 0.453592 * 10) / 10;
+      }
+    }
+
+    return {
+      ...(height_cm != null && { height_cm }),
+      ...(weight_kg != null && { weight_kg }),
+    };
+  }
+
+  function onSkipBodyMetrics() {
+    setHeightCmStr("");
+    setHeightFeetStr("");
+    setHeightInchesStr("");
+    setWeightStr("");
+  }
+
   function onContinue() {
+    const body = parseHeightWeight();
     setGoals({
       healthPrimary,
       financePrimary,
@@ -99,18 +175,33 @@ export default function GoalsScreen() {
       financeTargetDate: financeDate || undefined,
       productivityPrimary,
       newsTopics,
+      ...(showHealth
+        ? {
+            height_cm: body.height_cm,
+            weight_kg: body.weight_kg,
+          }
+        : body),
     });
     nextStep();
     router.push("/(onboarding)/notifications");
   }
 
-  const showHealth = selectedDomains.includes("health");
-  const showFinance = selectedDomains.includes("finance");
-  const showProductivity = selectedDomains.includes("productivity");
-  const showNews = selectedDomains.includes("news");
+  const inputStyle = useMemo(
+    () => ({
+      marginBottom: 8,
+      borderRadius: 8,
+      backgroundColor: colors.surfaceSecondary,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 16,
+      color: colors.textPrimary,
+      minWidth: 0,
+    }),
+    [colors],
+  );
 
   return (
-    <ScrollView className="flex-1 bg-[#0D1B2A]" contentContainerStyle={{ paddingBottom: 40 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: 40 }}>
       <View className="px-6 pt-8">
         <Text className="text-xl font-semibold text-slate-50 mb-1">
           Shape your goals
@@ -122,10 +213,19 @@ export default function GoalsScreen() {
 
       {showHealth && (
         <Animated.View entering={FadeInUp.delay(50).springify()} className="px-6 mb-6">
-          <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-300">
+          <Text
+            style={{
+              marginBottom: 8,
+              fontSize: 12,
+              fontWeight: "600",
+              textTransform: "uppercase",
+              letterSpacing: 0.5,
+              color: colors.textSecondary,
+            }}
+          >
             Health
           </Text>
-          <Text className="mb-3 text-sm text-slate-200">
+          <Text style={{ marginBottom: 12, fontSize: 14, color: colors.textPrimary }}>
             What is your primary health goal?
           </Text>
           <View className="flex-row flex-wrap">
@@ -137,6 +237,170 @@ export default function GoalsScreen() {
                 onPress={() => setHealthPrimary(opt)}
               />
             ))}
+          </View>
+
+          <View style={{ marginTop: 20 }}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 8,
+              }}
+            >
+              <Text style={{ fontSize: 14, fontWeight: "600", color: colors.textPrimary }}>
+                Your height
+              </Text>
+              <View style={{ flexDirection: "row" }}>
+                <TouchableOpacity
+                  onPress={() => setHeightMetric(true)}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderRadius: 999,
+                    marginLeft: 6,
+                    backgroundColor: heightMetric ? colors.accent : colors.surfaceSecondary,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: "600",
+                      color: heightMetric ? colors.textInverse : colors.textSecondary,
+                    }}
+                  >
+                    cm
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setHeightMetric(false)}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderRadius: 999,
+                    marginLeft: 6,
+                    backgroundColor: !heightMetric ? colors.accent : colors.surfaceSecondary,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: "600",
+                      color: !heightMetric ? colors.textInverse : colors.textSecondary,
+                    }}
+                  >
+                    ft / in
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {heightMetric ? (
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <TextInput
+                  style={[inputStyle, { flex: 1 }]}
+                  placeholder="e.g. 175"
+                  placeholderTextColor={colors.textTertiary}
+                  keyboardType="decimal-pad"
+                  value={heightCmStr}
+                  onChangeText={setHeightCmStr}
+                />
+                <Text style={{ marginLeft: 8, color: colors.textSecondary }}>cm</Text>
+              </View>
+            ) : (
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <TextInput
+                  style={[inputStyle, { flex: 1, marginRight: 8 }]}
+                  placeholder="ft"
+                  placeholderTextColor={colors.textTertiary}
+                  keyboardType="number-pad"
+                  value={heightFeetStr}
+                  onChangeText={setHeightFeetStr}
+                />
+                <TextInput
+                  style={[inputStyle, { flex: 1 }]}
+                  placeholder="in"
+                  placeholderTextColor={colors.textTertiary}
+                  keyboardType="decimal-pad"
+                  value={heightInchesStr}
+                  onChangeText={setHeightInchesStr}
+                />
+              </View>
+            )}
+
+            <Text
+              style={{
+                marginTop: 16,
+                marginBottom: 8,
+                fontSize: 14,
+                fontWeight: "600",
+                color: colors.textPrimary,
+              }}
+            >
+              Your current weight (optional)
+            </Text>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "flex-end",
+                marginBottom: 8,
+              }}
+            >
+              <TouchableOpacity
+                onPress={() => setWeightMetric(true)}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  marginRight: 6,
+                  backgroundColor: weightMetric ? colors.accent : colors.surfaceSecondary,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "600",
+                    color: weightMetric ? colors.textInverse : colors.textSecondary,
+                  }}
+                >
+                  kg
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setWeightMetric(false)}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  backgroundColor: !weightMetric ? colors.accent : colors.surfaceSecondary,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "600",
+                    color: !weightMetric ? colors.textInverse : colors.textSecondary,
+                  }}
+                >
+                  lbs
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <TextInput
+              style={inputStyle}
+              placeholder={weightMetric ? "e.g. 72" : "e.g. 160"}
+              placeholderTextColor={colors.textTertiary}
+              keyboardType="decimal-pad"
+              value={weightStr}
+              onChangeText={setWeightStr}
+            />
+
+            <TouchableOpacity onPress={onSkipBodyMetrics} style={{ marginTop: 8 }}>
+              <Text style={{ fontSize: 13, color: colors.accent, fontWeight: "600" }}>
+                Skip height &amp; weight
+              </Text>
+            </TouchableOpacity>
           </View>
         </Animated.View>
       )}
@@ -166,9 +430,17 @@ export default function GoalsScreen() {
                 Target amount
               </Text>
               <TextInput
-                className="mb-3 rounded-lg bg-[#1B263B] px-4 py-2 text-slate-50"
+                style={{
+                  marginBottom: 12,
+                  borderRadius: 8,
+                  backgroundColor: colors.surfaceSecondary,
+                  paddingHorizontal: 16,
+                  paddingVertical: 8,
+                  fontSize: 16,
+                  color: colors.textPrimary,
+                }}
                 placeholder="e.g. 5000"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.textTertiary}
                 keyboardType="numeric"
                 value={financeAmount}
                 onChangeText={setFinanceAmount}
@@ -177,9 +449,16 @@ export default function GoalsScreen() {
                 Deadline (YYYY-MM-DD)
               </Text>
               <TextInput
-                className="rounded-lg bg-[#1B263B] px-4 py-2 text-slate-50"
+                style={{
+                  borderRadius: 8,
+                  backgroundColor: colors.surfaceSecondary,
+                  paddingHorizontal: 16,
+                  paddingVertical: 8,
+                  fontSize: 16,
+                  color: colors.textPrimary,
+                }}
                 placeholder="e.g. 2026-12-31"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.textTertiary}
                 value={financeDate}
                 onChangeText={setFinanceDate}
               />
@@ -232,10 +511,17 @@ export default function GoalsScreen() {
 
       <View className="px-6 mt-2 mb-8">
         <TouchableOpacity
-          className="items-center rounded-full bg-sky-500 py-3"
+          style={{
+            alignItems: "center",
+            borderRadius: 9999,
+            backgroundColor: colors.accent,
+            paddingVertical: 12,
+          }}
           onPress={onContinue}
         >
-          <Text className="font-semibold text-slate-900">Continue</Text>
+          <Text style={{ fontWeight: "600", color: colors.textInverse }}>
+            Continue
+          </Text>
         </TouchableOpacity>
       </View>
     </ScrollView>

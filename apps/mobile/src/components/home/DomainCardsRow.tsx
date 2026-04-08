@@ -1,6 +1,5 @@
-import React, { memo } from "react";
+import { memo } from "react";
 import { View, FlatList } from "react-native";
-import type { UserDailyStats } from "@nexus/shared-types";
 import DomainCard from "./DomainCard";
 
 type DomainsShape = {

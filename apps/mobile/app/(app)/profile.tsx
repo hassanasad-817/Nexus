@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -12,17 +12,18 @@ import {
   Platform,
   ActivityIndicator,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useNavigation } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import axios from "axios";
 import { useAuthStore } from "@/store/auth.store";
 import { getQueueStatus, getPendingRecords, getDeadLetterRecords, retryDeadLetter } from "@/sync/queue";
-
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
+import apiClient from "@/api/client";
+import { requestHealthPermissions } from "@/health/health.service";
+import { getMMKVStorage } from "@/utils/mmkv";
+import { useTheme } from "@/theme/ThemeContext";
 
 type DomainKey = "health" | "finance" | "productivity" | "news";
 
@@ -96,7 +97,7 @@ interface MemoryCardProps {
 }
 
 const MemoryCard = memo(
-  ({ id, type, content, importance, onDelete }: MemoryCardProps) => (
+  ({ id: _memoryId, type, content, importance, onDelete }: MemoryCardProps) => (
     <View className="flex-row items-center justify-between border-b border-[#1f2937] py-2 last:border-b-0">
       <View className="flex-1 pr-3">
         <View className="mb-1 flex-row items-center space-x-2">
@@ -155,12 +156,215 @@ const DomainRow = memo(
   ),
 );
 
+function DeviceIntegrations({
+  onOpenSyncModal,
+}: {
+  onOpenSyncModal: () => void;
+}) {
+  const { colors } = useTheme();
+  const router = useRouter();
+  const navigation = useNavigation();
+  const [, setBump] = useState(0);
+
+  useEffect(() => {
+    const sub = navigation.addListener("focus", () => {
+      setBump((x) => x + 1);
+    });
+    return sub;
+  }, [navigation]);
+
+  const defaultStorage = useMemo(() => getMMKVStorage(), []);
+  const placesStorage = useMemo(() => getMMKVStorage({ id: "places" }), []);
+
+  const healthLastSync = defaultStorage.getString("health:last_sync");
+  const stepsRaw = defaultStorage.getString("health:today_steps");
+  const stepsDisplay = stepsRaw ?? "--";
+  const connectedHealth = !!healthLastSync;
+
+  const placesRaw = placesStorage.getString("places:dict");
+  let placesCount = 0;
+  try {
+    if (placesRaw) {
+      placesCount = Object.keys(JSON.parse(placesRaw) as Record<string, unknown>)
+        .length;
+    }
+  } catch {
+    placesCount = 0;
+  }
+
+  const syncStatus = getQueueStatus();
+  const syncOk = syncStatus.pending === 0 && syncStatus.failed === 0;
+
+  const lastSyncLabel = healthLastSync
+    ? new Date(healthLastSync).toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
+
+  const onHealthPress = () => {
+    if (connectedHealth) {
+      Alert.alert("Health data syncing automatically");
+      return;
+    }
+    Alert.alert(
+      "Health permissions",
+      "Grant Health access in Settings so Nexus can read steps, sleep, and activity. Open Settings → Apps → Nexus → Permissions.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Continue",
+          onPress: () => {
+            void requestHealthPermissions();
+          },
+        },
+      ],
+    );
+  };
+
+  const rowStyle = {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    paddingVertical: 12,
+  };
+
+  return (
+    <View>
+      <TouchableOpacity style={rowStyle} onPress={onHealthPress}>
+        <Ionicons
+          name="heart-outline"
+          size={22}
+          color={connectedHealth ? colors.error : colors.textTertiary}
+        />
+        <View className="mx-3 flex-1">
+          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.textPrimary }}>
+            Health Data
+          </Text>
+          <Text style={{ marginTop: 2, fontSize: 13, color: colors.textSecondary }}>
+            {connectedHealth
+              ? `Last sync · ${lastSyncLabel}`
+              : "Connect to sync health metrics"}
+          </Text>
+        </View>
+        {connectedHealth ? (
+          <View
+            style={{ borderRadius: 999, backgroundColor: colors.success, paddingHorizontal: 8, paddingVertical: 4 }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: "600", color: "#FFFFFF" }}>
+              Connected
+            </Text>
+          </View>
+        ) : (
+          <View
+            style={{ borderRadius: 999, backgroundColor: colors.error, paddingHorizontal: 8, paddingVertical: 4 }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: "600", color: "#FFFFFF" }}>
+              Not connected
+            </Text>
+          </View>
+        )}
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={rowStyle}
+        onPress={() => router.push("/(app)/stats")}
+      >
+        <Ionicons
+          name="walk-outline"
+          size={22}
+          color={stepsDisplay !== "--" ? colors.success : colors.textTertiary}
+        />
+        <View className="mx-3 flex-1">
+          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.textPrimary }}>
+            Steps Today
+          </Text>
+          <Text style={{ marginTop: 2, fontSize: 13, color: colors.textSecondary }}>
+            {stepsDisplay !== "--"
+              ? "Today’s step count from device"
+              : "No step data yet"}
+          </Text>
+        </View>
+        <Text style={{ fontSize: 15, fontWeight: "600", color: colors.textPrimary }}>
+          {stepsDisplay}
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={rowStyle}
+        onPress={() => router.push("/(app)/places")}
+      >
+        <Ionicons
+          name="location-outline"
+          size={22}
+          color={placesCount > 0 ? colors.news : colors.textTertiary}
+        />
+        <View className="mx-3 flex-1">
+          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.textPrimary }}>
+            Location & Places
+          </Text>
+          <Text style={{ marginTop: 2, fontSize: 13, color: colors.textSecondary }}>
+            {placesCount > 0
+              ? `${placesCount} saved place${placesCount === 1 ? "" : "s"}`
+              : "Label frequent locations for automations"}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={colors.textTertiary} />
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={rowStyle}
+        onPress={() => Linking.openSettings()}
+      >
+        <Ionicons name="notifications-outline" size={22} color={colors.accent} />
+        <View className="mx-3 flex-1">
+          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.textPrimary }}>
+            Notifications
+          </Text>
+          <Text style={{ marginTop: 2, fontSize: 13, color: colors.textSecondary }}>
+            System alert and badge settings
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={colors.textTertiary} />
+      </TouchableOpacity>
+
+      <TouchableOpacity style={[rowStyle, { borderBottomWidth: 0 }]} onPress={onOpenSyncModal}>
+        <Ionicons
+          name="cloud-outline"
+          size={22}
+          color={syncOk ? colors.success : colors.textTertiary}
+        />
+        <View className="mx-3 flex-1">
+          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.textPrimary }}>
+            Sync queue
+          </Text>
+          <Text style={{ marginTop: 2, fontSize: 13, color: colors.textSecondary }}>
+            {syncStatus.failed > 0
+              ? `${syncStatus.failed} failed · ${syncStatus.pending} pending`
+              : syncStatus.pending > 0
+                ? `${syncStatus.pending} pending`
+                : "Up to date"}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={colors.textTertiary} />
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 export default function ProfileScreen() {
+  const { colors, mode, setMode } = useTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { logout, user } = useAuthStore();
 
   const [syncModalVisible, setSyncModalVisible] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
 
   const {
     data: profileData,
@@ -168,7 +372,7 @@ export default function ProfileScreen() {
   } = useQuery<ProfileResponse>({
     queryKey: ["user-profile"],
     queryFn: async () => {
-      const res = await axios.get(`${API_BASE}/user/profile`);
+      const res = await apiClient.get<ProfileResponse>("/user/profile");
       return res.data;
     },
   });
@@ -180,7 +384,7 @@ export default function ProfileScreen() {
   } = useQuery<{ memories: Memory[] }>({
     queryKey: ["agent-memories"],
     queryFn: async () => {
-      const res = await axios.get(`${API_BASE}/agent/memory`);
+      const res = await apiClient.get<{ memories: Memory[] }>("/agent/memory");
       return res.data;
     },
   });
@@ -194,7 +398,7 @@ export default function ProfileScreen() {
 
   const updateProfileMutation = useMutation({
     mutationFn: async (payload: any) => {
-      await axios.patch(`${API_BASE}/user/profile`, payload);
+      await apiClient.patch("/user/profile", payload);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["user-profile"] });
@@ -203,7 +407,7 @@ export default function ProfileScreen() {
 
   const updateDomainsMutation = useMutation({
     mutationFn: async (active_domain: DomainKey) => {
-      await axios.patch(`${API_BASE}/user/domains`, { active_domain });
+      await apiClient.patch("/user/domains", { active_domain });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["user-profile"] });
@@ -212,7 +416,7 @@ export default function ProfileScreen() {
 
   const deleteMemoryMutation = useMutation({
     mutationFn: async (id: string) => {
-      await axios.delete(`${API_BASE}/agent/memory/${id}`);
+      await apiClient.delete(`/agent/memory/${id}`);
     },
     onSuccess: () => {
       void refetchMemories();
@@ -221,7 +425,7 @@ export default function ProfileScreen() {
 
   const exportMutation = useMutation({
     mutationFn: async () => {
-      const res = await axios.get(`${API_BASE}/user/export`, {
+      const res = await apiClient.get("/user/export", {
         responseType: "json",
       });
       const json = JSON.stringify(res.data, null, 2);
@@ -237,7 +441,7 @@ export default function ProfileScreen() {
 
   const deleteAccountMutation = useMutation({
     mutationFn: async (password: string) => {
-      await axios.delete(`${API_BASE}/user/account`, {
+      await apiClient.delete("/user/account", {
         data: { password },
       });
     },
@@ -318,11 +522,10 @@ export default function ProfileScreen() {
       const content = await FileSystem.readAsStringAsync(fileUri, {
         encoding: FileSystem.EncodingType.Base64,
       });
-      const res = await axios.post(
-        `${API_BASE}/user/finance/upload`,
-        { file: content, name: asset.name },
-        { headers: { "Content-Type": "application/json" } },
-      );
+      const res = await apiClient.post("/user/finance/upload", {
+        file: content,
+        name: asset.name,
+      });
       setFinanceMeta({
         lastUpload: new Date().toISOString(),
         imported: res.data?.imported ?? 0,
@@ -343,27 +546,21 @@ export default function ProfileScreen() {
   }, [exportMutation]);
 
   const handleDeleteAccount = useCallback(() => {
-    Alert.prompt?.(
-      "Delete account",
-      "Enter your password to confirm. This cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: (pw) => {
-            if (!pw) return;
-            deleteAccountMutation.mutate(pw);
-          },
-        },
-      ],
-      "secure-text",
-    ) ??
-      Alert.alert(
-        "Delete account",
-        "This action is not available on this platform.",
-      );
-  }, [deleteAccountMutation]);
+    setShowDeleteModal(true);
+  }, []);
+
+  const handleCancelDeleteAccount = useCallback(() => {
+    setShowDeleteModal(false);
+    setDeletePassword("");
+  }, []);
+
+  const handleConfirmDeleteAccount = useCallback(() => {
+    const pw = deletePassword.trim();
+    setShowDeleteModal(false);
+    setDeletePassword("");
+    if (!pw) return;
+    deleteAccountMutation.mutate(pw);
+  }, [deletePassword, deleteAccountMutation]);
 
   const syncStatus = getQueueStatus();
   const pendingRecords = getPendingRecords();
@@ -380,7 +577,7 @@ export default function ProfileScreen() {
   );
 
   return (
-    <View className="flex-1 bg-[#0D1B2A]">
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         {/* User section */}
         <View className="px-4 pt-10">
@@ -401,7 +598,7 @@ export default function ProfileScreen() {
                     onChangeText={setEditingName}
                     onBlur={handleNameBlur}
                     placeholder="Your name"
-                    placeholderTextColor="#9CA3AF"
+                    placeholderTextColor={colors.textTertiary}
                   />
                   <Text className="mt-1 text-xs text-slate-400">
                     {profile?.email ?? ""}
@@ -417,6 +614,61 @@ export default function ProfileScreen() {
               </View>
             )}
           </View>
+        </View>
+
+        <SectionHeader title="Appearance" />
+        <View className="mb-3 flex-row gap-2 px-4">
+          {(
+            [
+              { m: "light" as const, label: "Light", icon: "sunny-outline" as const },
+              { m: "dark" as const, label: "Dark", icon: "moon-outline" as const },
+              {
+                m: "system" as const,
+                label: "System",
+                icon: "phone-portrait-outline" as const,
+              },
+            ] as const
+          ).map(({ m, label, icon }) => {
+            const selected = mode === m;
+            return (
+              <TouchableOpacity
+                key={m}
+                onPress={() => setMode(m)}
+                style={{
+                  flex: 1,
+                  paddingVertical: 12,
+                  paddingHorizontal: 6,
+                  borderRadius: 12,
+                  borderWidth: 2,
+                  borderColor: selected ? colors.accent : "transparent",
+                  backgroundColor: selected
+                    ? colors.accentLight
+                    : colors.surfaceSecondary,
+                  alignItems: "center",
+                }}
+              >
+                {selected ? (
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={16}
+                    color={colors.accent}
+                    style={{ position: "absolute", top: 6, right: 6 }}
+                  />
+                ) : null}
+                <Ionicons name={icon} size={22} color={colors.textPrimary} />
+                <Text
+                  style={{
+                    marginTop: 6,
+                    fontSize: 11,
+                    fontWeight: "600",
+                    color: colors.textPrimary,
+                  }}
+                >
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
         {/* My Domains */}
@@ -501,6 +753,14 @@ export default function ProfileScreen() {
               }
             />
           </View>
+        </View>
+
+        {/* Device & Data */}
+        <SectionHeader title="Device & Data" />
+        <View className="rounded-2xl bg-[#F5F7FA] px-4 py-1">
+          <DeviceIntegrations
+            onOpenSyncModal={() => setSyncModalVisible(true)}
+          />
         </View>
 
         {/* What Nexus knows */}
@@ -751,6 +1011,108 @@ export default function ProfileScreen() {
                 Force sync now
               </Text>
             </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={showDeleteModal}
+        transparent
+        animationType="fade"
+        onRequestClose={handleCancelDeleteAccount}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0,0,0,0.5)",
+            justifyContent: "center",
+            alignItems: "center",
+          }}
+        >
+          <View
+            style={{
+              backgroundColor: colors.surface,
+              borderRadius: 16,
+              padding: 24,
+              width: "85%",
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 18,
+                fontWeight: "bold",
+                color: colors.textPrimary,
+                marginBottom: 8,
+              }}
+            >
+              Delete Account
+            </Text>
+            <Text
+              style={{
+                fontSize: 14,
+                color: colors.textSecondary,
+                marginBottom: 16,
+              }}
+            >
+              Enter your password to confirm. This cannot be undone.
+            </Text>
+            <TextInput
+              style={{
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 10,
+                height: 48,
+                paddingHorizontal: 12,
+                fontSize: 16,
+                color: colors.textPrimary,
+                backgroundColor: colors.surfaceSecondary,
+              }}
+              secureTextEntry
+              placeholder="Your password"
+              placeholderTextColor={colors.textTertiary}
+              value={deletePassword}
+              onChangeText={setDeletePassword}
+            />
+            <View
+              style={{
+                flexDirection: "row",
+                marginTop: 16,
+              }}
+            >
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  height: 44,
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  justifyContent: "center",
+                  alignItems: "center",
+                  marginRight: 6,
+                }}
+                onPress={handleCancelDeleteAccount}
+              >
+                <Text style={{ fontSize: 15, color: colors.textSecondary }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  height: 44,
+                  borderRadius: 10,
+                  backgroundColor: colors.error,
+                  justifyContent: "center",
+                  alignItems: "center",
+                  marginLeft: 6,
+                }}
+                onPress={handleConfirmDeleteAccount}
+              >
+                <Text
+                  style={{ fontSize: 15, color: "#FFFFFF", fontWeight: "bold" }}
+                >
+                  Delete
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>

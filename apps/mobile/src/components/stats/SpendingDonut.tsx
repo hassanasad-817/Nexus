@@ -1,9 +1,8 @@
-import React, { memo, useMemo } from "react";
-import { View, Text, FlatList } from "react-native";
-import {
-  VictoryPie,
-} from "victory-native";
+import { memo, useMemo } from "react";
+import { View, Text, FlatList, StyleSheet } from "react-native";
+import { PolarChart, Pie } from "victory-native";
 import { formatCurrency, formatCurrencyCompact } from "@/utils/currency";
+import { useTheme } from "@/theme/ThemeContext";
 
 type Category = {
   category: string;
@@ -15,49 +14,111 @@ type Props = {
   categories: Category[];
 };
 
-const COLOR_MAP: Record<string, string> = {
-  dining: "#ef4444",
-  groceries: "#22c55e",
-  transport: "#4a9eed",
-  entertainment: "#8b5cf6",
-  subscriptions: "#f59e0b",
-  utilities: "#06b6d4",
-  health: "#ec4899",
-  shopping: "#84cc16",
-  other: "#888888",
-};
-
 function SpendingDonutInner({ categories }: Props) {
+  const { colors } = useTheme();
   const data = categories ?? [];
   const total = data.reduce((s, c) => s + c.total, 0);
   const currency = data[0]?.currency ?? null;
 
+  const COLOR_MAP: Record<string, string> = useMemo(
+    () => ({
+      dining: colors.error,
+      groceries: colors.success,
+      transport: colors.accent,
+      entertainment: colors.news,
+      subscriptions: colors.warning,
+      utilities: colors.info,
+      health: colors.health,
+      shopping: colors.finance,
+      other: colors.textTertiary,
+    }),
+    [colors],
+  );
+
   const pieData = useMemo(
     () =>
-      data.map((c) => ({
-        x: c.category || "other",
-        y: c.total,
-        fill: COLOR_MAP[c.category] ?? COLOR_MAP.other,
-      })),
-    [data],
+      data
+        .filter((c) => c.total > 0)
+        .map((c) => ({
+          label: c.category || "other",
+          value: c.total,
+          color: COLOR_MAP[c.category] ?? COLOR_MAP.other,
+        })),
+    [data, COLOR_MAP],
+  );
+
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        card: {
+          marginBottom: 16,
+          borderRadius: 24,
+          backgroundColor: colors.surface,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          shadowColor: "#000",
+          shadowOpacity: 0.06,
+          shadowRadius: 8,
+          shadowOffset: { width: 0, height: 2 },
+          elevation: 2,
+        },
+        title: {
+          marginBottom: 4,
+          fontSize: 14,
+          fontWeight: "600",
+          color: colors.textPrimary,
+        },
+        centerTotal: {
+          fontSize: 16,
+          fontWeight: "600",
+          color: colors.textPrimary,
+        },
+        centerLabel: {
+          fontSize: 12,
+          color: colors.textSecondary,
+        },
+        legendMain: {
+          fontSize: 11,
+          fontWeight: "500",
+          color: colors.textPrimary,
+        },
+        legendSub: {
+          fontSize: 10,
+          color: colors.textSecondary,
+        },
+        emptyBg: {
+          width: 180,
+          height: 180,
+          borderRadius: 90,
+          backgroundColor: colors.surfaceSecondary,
+          justifyContent: "center",
+          alignItems: "center",
+        },
+      }),
+    [colors],
   );
 
   return (
-    <View className="mb-4 rounded-3xl bg-white px-4 py-3 shadow-sm">
-      <Text className="mb-1 text-sm font-semibold text-[#0D1B2A]">
-        Spending by category
-      </Text>
+    <View style={styles.card}>
+      <Text style={styles.title}>Spending by category</Text>
       <View className="flex-row">
         <View style={{ width: 180, height: 180 }}>
-          <VictoryPie
-            data={pieData}
-            width={180}
-            height={180}
-            colorScale={pieData.map((p) => p.fill)}
-            innerRadius={50}
-            padAngle={2}
-            labels={() => ""}
-          />
+          {pieData.length > 0 ? (
+            <PolarChart
+              data={pieData}
+              labelKey="label"
+              valueKey="value"
+              colorKey="color"
+            >
+              <Pie.Chart innerRadius={50} size={180} />
+            </PolarChart>
+          ) : (
+            <View style={styles.emptyBg}>
+              <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                No spending
+              </Text>
+            </View>
+          )}
           <View
             style={{
               position: "absolute",
@@ -67,10 +128,11 @@ function SpendingDonutInner({ categories }: Props) {
               height: 180,
               justifyContent: "center",
               alignItems: "center",
+              pointerEvents: "none",
             }}
           >
-            <Text className="text-xs text-slate-500">This month</Text>
-            <Text className="text-base font-semibold text-[#0D1B2A]">
+            <Text style={styles.centerLabel}>This month</Text>
+            <Text style={styles.centerTotal}>
               {formatCurrencyCompact(total, currency)}
             </Text>
           </View>
@@ -94,13 +156,10 @@ function SpendingDonutInner({ categories }: Props) {
                     }}
                   />
                   <View className="flex-1">
-                    <Text
-                      className="text-[11px] font-medium text-[#111827]"
-                      numberOfLines={1}
-                    >
+                    <Text style={styles.legendMain} numberOfLines={1}>
                       {item.category || "Other"}
                     </Text>
-                    <Text className="text-[10px] text-slate-500">
+                    <Text style={styles.legendSub}>
                       {formatCurrency(item.total, item.currency)}
                     </Text>
                   </View>
@@ -117,4 +176,3 @@ function SpendingDonutInner({ categories }: Props) {
 const SpendingDonut = memo(SpendingDonutInner);
 
 export default SpendingDonut;
-

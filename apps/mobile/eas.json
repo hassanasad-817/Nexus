@@ -1,6 +1,7 @@
 {
   "cli": {
-    "version": ">= 10.0.0"
+    "version": ">= 10.0.0",
+    "appVersionSource": "local"
   },
   "build": {
     "development": {
@@ -12,6 +13,10 @@
     },
     "preview": {
       "distribution": "internal",
+      "env": {
+        "EAS_USE_CACHE": "0"
+      },
+      "prebuildCommand": "npx expo prebuild --clean",
       "android": {
         "buildType": "apk"
       }

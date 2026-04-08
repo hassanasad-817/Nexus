@@ -20,7 +20,7 @@ export async function addToQueue(input: AddToQueueInput): Promise<void> {
     `automation:${automationId}`,
     { automationId, userId, action },
     {
-      repeat: { cron: schedule },
+      repeat: { pattern: schedule } as { pattern: string },
       removeOnComplete: true,
       removeOnFail: false,
     },
@@ -28,13 +28,15 @@ export async function addToQueue(input: AddToQueueInput): Promise<void> {
 }
 
 export async function cancelJob(automationId: string): Promise<void> {
-  const res = await pg.query<{ schedule: string }>(
+  const res = await pg.query(
     `SELECT schedule FROM automations WHERE id = $1`,
     [automationId],
   );
-  const row = res.rows[0];
+  const row = res.rows[0] as { schedule: string } | undefined;
   if (!row?.schedule) return;
 
-  await queue.removeRepeatable(`automation:${automationId}`, { cron: row.schedule });
+  await queue.removeRepeatable(`automation:${automationId}`, {
+    pattern: row.schedule,
+  } as { pattern: string });
 }
 
