@@ -21,6 +21,7 @@ import { useChatStore } from "@/store/chat.store";
 import { sendMessage } from "@/api/agent.api";
 import { getQueueStatus } from "@/sync/queue";
 import { useTheme } from "@/theme/ThemeContext";
+import WelcomeScreen from "@/components/chat/WelcomeScreen";
 
 const SUGGESTIONS = [
   "What did I spend today?",
@@ -367,117 +368,10 @@ export default function ChatScreen() {
       </View>
 
       {showWelcome ? (
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{
-            flexGrow: 1,
-            justifyContent: "center",
-            paddingHorizontal: 24,
-            paddingVertical: 24,
-          }}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View className="items-center">
-            <Ionicons
-              name="hardware-chip-outline"
-              size={64}
-              color={colors.accent}
-            />
-            <Text
-              style={{
-                marginTop: 16,
-                fontSize: 24,
-                fontWeight: "700",
-                color: colors.textPrimary,
-              }}
-            >
-              What can I help with?
-            </Text>
-            <Text
-              style={{
-                marginTop: 8,
-                fontSize: 15,
-                color: colors.textSecondary,
-                textAlign: "center",
-              }}
-            >
-              I can set reminders, track your health, summarise news, and
-              manage your automations.
-            </Text>
-          </View>
-
-          <View
-            style={{
-              flexDirection: "row",
-              flexWrap: "wrap",
-              marginTop: 24,
-            }}
-          >
-            {quickActions.map((action) => (
-              <TouchableOpacity
-                key={action.label}
-                activeOpacity={0.85}
-                onPress={() => {
-                  if ("navigate" in action && action.navigate) {
-                    router.push(action.navigate);
-                  } else if ("message" in action && action.message) {
-                    runQuickMessage(action.message);
-                  }
-                }}
-                style={{
-                  width: "47%",
-                  margin: "1.5%",
-                  backgroundColor: colors.surfaceSecondary,
-                  borderRadius: 14,
-                  padding: 16,
-                }}
-              >
-                <Ionicons
-                  name={action.icon as React.ComponentProps<
-                    typeof Ionicons
-                  >["name"]}
-                  size={24}
-                  color={action.color}
-                />
-                <Text
-                  style={{
-                    marginTop: 8,
-                    fontSize: 14,
-                    fontWeight: "700",
-                    color: colors.textPrimary,
-                  }}
-                >
-                  {action.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <View style={{ marginTop: 24 }}>
-            <Text style={{ fontSize: 13, color: colors.textSecondary }}>
-              Try asking:
-            </Text>
-            <RNAnimated.View style={{ opacity: fadeOpacity, marginTop: 8 }}>
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() =>
-                  runQuickMessage(SUGGESTIONS[suggestionIndex])
-                }
-                style={{
-                  alignSelf: "flex-start",
-                  backgroundColor: colors.accentLight,
-                  borderRadius: 20,
-                  paddingVertical: 10,
-                  paddingHorizontal: 16,
-                }}
-              >
-                <Text style={{ fontSize: 14, color: colors.primaryLight }}>
-                  {SUGGESTIONS[suggestionIndex]}
-                </Text>
-              </TouchableOpacity>
-            </RNAnimated.View>
-          </View>
-        </ScrollView>
+        <WelcomeScreen
+          quickActions={quickActions.filter((a) => !("navigate" in a) || !a.navigate)}
+          onQuickAction={runQuickMessage}
+        />
       ) : (
         <FlatList
           data={[...data].reverse()}
