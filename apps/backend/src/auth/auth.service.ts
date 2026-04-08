@@ -6,6 +6,15 @@ import type { SubscriptionTier, ActiveDomain } from "@/types";
 
 const BCRYPT_COST = 12;
 const JWT_SECRET = getEnv().JWT_SECRET;
+
+// Explicit validation: JWT_SECRET must never be undefined or empty
+if (!JWT_SECRET || JWT_SECRET.length < 32) {
+  throw new Error(
+    "FATAL: JWT_SECRET is missing or too short (must be ≥32 characters). " +
+    "Set JWT_SECRET environment variable before starting the server.",
+  );
+}
+
 const JWT_EXPIRY = process.env.JWT_EXPIRY ?? "15m";
 const JWT_REFRESH_EXPIRY = process.env.JWT_REFRESH_EXPIRY ?? "30d";
 const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
