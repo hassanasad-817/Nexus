@@ -125,10 +125,9 @@ export default function NotificationsScreen() {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
 
+      // Send all selected domains together, not one-by-one
       if (selectedDomains.length) {
-        for (const domain of selectedDomains) {
-          await client.patch("/user/domains", { active_domain: domain });
-        }
+        await client.patch("/user/domains", { active_domains: selectedDomains });
       }
 
       const goalPayloads: { domain: string; title: string }[] = [];

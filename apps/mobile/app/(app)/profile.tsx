@@ -35,7 +35,8 @@ interface ProfileResponse {
     timezone: string;
     locale: string;
     subscription_tier: string;
-    active_domain: DomainKey;
+    active_domains: DomainKey[];
+    active_domain?: DomainKey; // Backward compatibility
     notification_prefs?: Record<string, any>;
   };
 }
@@ -406,8 +407,8 @@ export default function ProfileScreen() {
   });
 
   const updateDomainsMutation = useMutation({
-    mutationFn: async (active_domain: DomainKey) => {
-      await apiClient.patch("/user/domains", { active_domain });
+    mutationFn: async (active_domains: DomainKey[]) => {
+      await apiClient.patch("/user/domains", { active_domains });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["user-profile"] });
@@ -466,15 +467,29 @@ export default function ProfileScreen() {
   const toggleDomain = useCallback(
     (domain: DomainKey) => {
       if (!profile) return;
-      const current = profile.active_domain;
-      if (current === domain) {
-        Alert.alert(
-          "Disable domain",
-          `This will stop collecting ${domain} data. Your existing data is kept.`,
-        );
-        return;
+      const currentDomains = Array.isArray(profile.active_domains)
+        ? profile.active_domains
+        : profile.active_domain
+        ? [profile.active_domain as DomainKey]
+        : [];
+
+      let updated: DomainKey[];
+      if (currentDomains.includes(domain)) {
+        // Removing domain — but require at least one to remain
+        updated = currentDomains.filter((d) => d !== domain);
+        if (updated.length === 0) {
+          Alert.alert(
+            "Keep at least one domain",
+            `You must have at least one active domain.`,
+          );
+          return;
+        }
+      } else {
+        // Adding domain
+        updated = [...currentDomains, domain];
       }
-      updateDomainsMutation.mutate(domain);
+
+      updateDomainsMutation.mutate(updated);
     },
     [profile, updateDomainsMutation],
   );
@@ -675,7 +690,12 @@ export default function ProfileScreen() {
         <SectionHeader title="My Domains" />
         <View className="rounded-2xl bg-[#111827] px-4 py-2">
           {DOMAINS.map((d, idx) => {
-            const active = profile?.active_domain === d.key;
+            const activeDomains = Array.isArray(profile?.active_domains)
+              ? profile.active_domains
+              : profile?.active_domain
+              ? [profile.active_domain as DomainKey]
+              : [];
+            const isActive = activeDomains.includes(d.key);
             const handleToggle = () => {
               toggleDomain(d.key);
             };
@@ -685,7 +705,7 @@ export default function ProfileScreen() {
                 domain={d.key}
                 label={d.label}
                 description={d.description}
-                isActive={!!active}
+                isActive={!!isActive}
                 hasDivider={idx > 0}
                 onToggle={handleToggle}
               />
@@ -842,7 +862,14 @@ export default function ProfileScreen() {
         </View>
 
         {/* Finance */}
-        {profile?.active_domain === "finance" && (
+        {(() => {
+          const activeDomains = Array.isArray(profile?.active_domains)
+            ? profile.active_domains
+            : profile?.active_domain
+            ? [profile.active_domain as DomainKey]
+            : [];
+          return activeDomains.includes("finance");
+        })() && (
           <>
             <SectionHeader title="Finance" />
             <View className="rounded-2xl bg-[#111827] px-4 py-3">

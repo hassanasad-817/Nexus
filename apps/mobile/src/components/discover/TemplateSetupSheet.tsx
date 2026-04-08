@@ -11,6 +11,7 @@ import {
   Animated,
   Dimensions,
   ScrollView,
+  Alert,
 } from "react-native";
 import type { AutomationTemplate } from "@/data/automation-templates";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -92,18 +93,30 @@ export default function TemplateSetupSheet({ template, onClose }: Props) {
         "agentPrompt is not a function for template:",
         template.id,
       );
+      Alert.alert(
+        "Setup Error",
+        "This template configuration is invalid. Please try another template.",
+      );
       return;
     }
-    const prompt = template.agentPrompt(
-      fieldValues as Record<string, unknown>,
-    );
-    onClose();
-    setTimeout(() => {
-      router.push({
-        pathname: "/(app)/chat",
-        params: { message: encodeURIComponent(prompt) },
-      });
-    }, 300);
+    try {
+      const prompt = template.agentPrompt(
+        fieldValues as Record<string, unknown>,
+      );
+      onClose();
+      setTimeout(() => {
+        router.push({
+          pathname: "/(app)/chat",
+          params: { message: encodeURIComponent(prompt) },
+        });
+      }, 300);
+    } catch (err) {
+      console.error("Template agentPrompt execution failed:", err);
+      Alert.alert(
+        "Setup Error",
+        "Failed to generate automation. Please try again.",
+      );
+    }
   }, [template, fieldValues, onClose, router]);
 
   const styles = useMemo(

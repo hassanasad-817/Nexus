@@ -18,14 +18,18 @@ import { createStorage } from "@/utils/storage";
 
 const appStorage = createStorage("app");
 
-/** Server may expose active_domains; otherwise notification_prefs imply onboarding was finished. */
+/** Server returns active_domains (array of strings). Check if profile indicates completed onboarding. */
 function profileIndicatesCompletedOnboarding(profile: unknown): boolean {
   if (!profile || typeof profile !== "object") return false;
   const p = profile as Record<string, unknown>;
+  
+  // Check for active_domains array — onboarding sets this
   const domains = p.active_domains;
   if (Array.isArray(domains) && domains.length > 0) {
     return true;
   }
+  
+  // Also check notification_prefs as a secondary indicator
   const prefs = p.notification_prefs;
   if (prefs && typeof prefs === "object" && prefs !== null) {
     return (
