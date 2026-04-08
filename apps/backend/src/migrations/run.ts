@@ -51,8 +51,9 @@ async function run(): Promise<void> {
         appliedCount += 1;
       } catch (err) {
         await client.query("ROLLBACK");
-        console.error(`[migration] FAILED on ${file}:`, err);
-        throw err;
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        console.error(`[migration] FAILED on ${file}: ${errorMsg}`);
+        throw new Error(`Migration failed on file ${file}: ${errorMsg}`);
       }
     }
 
