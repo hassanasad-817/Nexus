@@ -40,9 +40,14 @@ export default function AppTabsLayout() {
     if (!user) return;
 
     if (user.active_domains?.includes("health")) {
-      void import("@/health/health.sync").then(({ syncHealthData }) => {
-        void syncHealthData();
-      });
+      void Promise.all([
+        import("@/health/health.service").then(({ requestHealthPermissions }) => {
+          void requestHealthPermissions();
+        }),
+        import("@/health/health.sync").then(({ syncHealthData }) => {
+          void syncHealthData();
+        }),
+      ]);
     }
 
     if (user.active_domains?.includes("productivity")) {
@@ -54,7 +59,7 @@ export default function AppTabsLayout() {
     void import("@/location/location.service").then(({ startTracking }) => {
       void startTracking();
     });
-  }, [user?.id]);
+  }, [user?.id, user?.active_domains]);
 
   const syncStatus = useSyncStatus();
   const pending = syncStatus.pending;
