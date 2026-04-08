@@ -70,7 +70,7 @@ export const GEMINI_TOOL_DECLARATIONS: FunctionDeclaration[] = [
       properties: {
         metric: {
           type: SchemaType.STRING,
-          enum: ["sleep", "steps", "deep_work", "activity", "screen_time"],
+          enum: ["sleep", "steps", "workout", "deep_work", "screen_time", "activity", "all"],
         },
         days: { type: SchemaType.INTEGER },
       },
